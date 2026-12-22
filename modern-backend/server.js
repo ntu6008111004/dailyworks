@@ -8,9 +8,6 @@ const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 const { createAiRouter } = require('./aiRouter');
 const { createCorsOptions } = require('./lib/corsConfig');
-const { createPushRouter } = require('./pushRouter');
-const { createPushSender } = require('./lib/pushSender');
-const { createPushWorker } = require('./lib/pushWorker');
 
 dotenv.config();
 
@@ -40,9 +37,6 @@ function requireLegacyApiKey(req, res, next) {
 
 // AI routes use short-lived, user-bound sessions; they must not use a browser-shared API key.
 app.use('/api/ai', createAiRouter({ supabase: supabaseAdmin, env: process.env }));
-
-const pushSender = createPushSender({ supabase: supabaseAdmin, env: process.env });
-app.use('/api/push', createPushRouter({ supabase: supabaseAdmin, sender: pushSender, env: process.env }));
 
 app.post('/api', requireLegacyApiKey, async (req, res) => {
   const { action, data = {} } = req.body || {};
@@ -91,12 +85,6 @@ if (process.env.MONGODB_URI) {
 
 if (require.main === module) {
   app.listen(PORT, () => console.log('Server running on port ' + PORT));
-  if (pushSender.configured) {
-    createPushWorker({ supabase: supabaseAdmin, sender: pushSender }).start();
-    console.log('Web Push is on');
-  } else {
-    console.log('Web Push is off: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not set');
-  }
 }
 
 module.exports = { app, requireLegacyApiKey };

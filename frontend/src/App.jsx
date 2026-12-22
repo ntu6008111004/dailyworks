@@ -6,6 +6,7 @@ import { Unauthorized } from './views/Unauthorized';
 import { Toaster } from 'react-hot-toast';
 import { PwaBridge } from './components/PwaBridge';
 import { withTimeout } from './utils/fetchTimeout';
+import { CATLOG_AI_ENABLED } from './config/features';
 
 // Each page is its own chunk so the login screen does not download the
 // dashboard, charts and admin screens before it can render.
@@ -39,7 +40,7 @@ const MyProfile = lazyPage(() => import('./views/MyProfile'), 'MyProfile');
 const MyTeam = lazyPage(() => import('./views/MyTeam'), 'MyTeam');
 const Briefing = lazyPage(() => import('./views/Briefing'), 'Briefing');
 const BriefingReview = lazyPage(() => import('./views/BriefingReview'), 'BriefingReview');
-const ChatbotWorklog = lazyPage(() => import('./views/ChatbotWorklog'), 'ChatbotWorklog');
+const ChatbotWorklog = CATLOG_AI_ENABLED && lazyPage(() => import('./views/ChatbotWorklog'), 'ChatbotWorklog');
 const WorkReports = lazyPage(() => import('./views/WorkReports'), 'WorkReports');
 const Install = lazyPage(() => import('./views/Install'), 'Install');
 
@@ -81,7 +82,7 @@ function App() {
             <Route path="briefing/review" element={<BriefingReview />} />
             <Route path="reports" element={<WorkReports />} />
             <Route path="reports/:reportId" element={<WorkReports />} />
-            <Route path="chatbot" element={<ChatbotWorklog />} />
+            {CATLOG_AI_ENABLED && <Route path="chatbot" element={<ChatbotWorklog />} />}
             <Route path="profile" element={<MyProfile />} />
             <Route path="team" element={<MyTeam />} />
             <Route path="admin/users" element={<AdminUsers />} />

@@ -1,8 +1,13 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { apiService } from '../services/api';
-import { thaiLlmService } from '../services/thaiLlmService';
+import { thaiLlmService as aiService } from '../services/thaiLlmService';
 import { pushService } from '../services/pushService';
+import { CATLOG_AI_ENABLED } from '../config/features';
+
+// Written this way so the AI code and its provider key are left out of the
+// website while it is switched off.
+const thaiLlmService = CATLOG_AI_ENABLED ? aiService : null;
 
 const AuthContext = createContext();
 
@@ -63,6 +68,13 @@ function eraseCookie(name) {
   document.cookie = name + '=; Path=/; Expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax' + secureFlag;
 }
 
+const AI_SESSION_KEY = 'worklogs_ai_session';
+function clearAiSession() {
+  sessionStorage.removeItem(AI_SESSION_KEY);
+  localStorage.removeItem(AI_SESSION_KEY);
+  eraseCookie(AI_SESSION_KEY);
+}
+
 function saveSession(userData, remember = true) {
   const encoded = obfuscate(JSON.stringify(userData));
   localStorage.setItem(STORAGE_KEY, encoded);
@@ -115,7 +127,7 @@ export const AuthProvider = ({ children }) => {
   const [positions, setPositions] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [isInitializing, setIsInitializing] = useState(true);
-  const [aiSessionReady, setAiSessionReady] = useState(() => thaiLlmService.getSessionStatus().valid);
+  const [aiSessionReady, setAiSessionReady] = useState(() => CATLOG_AI_ENABLED && thaiLlmService.getSessionStatus().valid);
 
   // Helper to get position name by ID
   const getPositionName = useCallback((id) => {
@@ -190,25 +202,27 @@ export const AuthProvider = ({ children }) => {
       // ⚡ CRITICAL: Set userId BEFORE createSession so syncAiTokenToDb has targetId
       apiService.setUserSession(userId, userData.Name || userData.name || username);
 
-      try {
-        await thaiLlmService.createSession(username, password);
-        const verifiedAiSession = thaiLlmService.getSessionStatus();
-        if (!verifiedAiSession.valid) {
-          const sessionError = new Error('AI session token could not be verified');
-          sessionError.code = `session_${verifiedAiSession.reason}`;
-          throw sessionError;
+      if (CATLOG_AI_ENABLED) {
+        try {
+          await thaiLlmService.createSession(username, password);
+          const verifiedAiSession = thaiLlmService.getSessionStatus();
+          if (!verifiedAiSession.valid) {
+            const sessionError = new Error('AI session token could not be verified');
+            sessionError.code = `session_${verifiedAiSession.reason}`;
+            throw sessionError;
+          }
+          // ⚡ Force sync to DB with correct userId (belt-and-suspenders)
+          const currentToken = thaiLlmService.getSessionToken();
+          if (currentToken && userId) {
+            thaiLlmService.setSessionToken(currentToken, userId);
+          }
+          toast.dismiss('catlog-ai-session-unavailable');
+          setAiSessionReady(true);
+        } catch (error) {
+          console.warn('AI session could not be created:', error);
+          thaiLlmService.clearSession();
+          setAiSessionReady(false);
         }
-        // ⚡ Force sync to DB with correct userId (belt-and-suspenders)
-        const currentToken = thaiLlmService.getSessionToken();
-        if (currentToken && userId) {
-          thaiLlmService.setSessionToken(currentToken, userId);
-        }
-        toast.dismiss('catlog-ai-session-unavailable');
-        setAiSessionReady(true);
-      } catch (error) {
-        console.warn('AI session could not be created:', error);
-        thaiLlmService.clearSession();
-        setAiSessionReady(false);
       }
       const sessionUserData = { ...userData, _u: username, _p: password };
       setUser(sessionUserData);
@@ -223,7 +237,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     pushService.signOut();
-    thaiLlmService.clearSession();
+    clearAiSession();
     setAiSessionReady(false);
     setUser(null);
     setPositions([]);
@@ -249,6 +263,11 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   React.useEffect(() => {
+    if (!CATLOG_AI_ENABLED) {
+      // Tokens from when it was on have no use any more.
+      clearAiSession();
+      return undefined;
+    }
     if (!user) return undefined;
 
     let isMounted = true;

@@ -1,4 +1,5 @@
 import { apiService, supabase } from './api';
+import { CATLOG_AI_ENABLED } from '../config/features';
 
 /**
  * WorkLogs AI client.
@@ -873,7 +874,7 @@ async function prewarmBackend() {
 }
 
 // Fire-and-forget prewarm on every page load / PWA launch
-prewarmBackend();
+if (CATLOG_AI_ENABLED) prewarmBackend();
 
 export const thaiLlmService = {
   sendChat, createSession, autoRenewSession, clearSession, sendClientProviderChat, webSearch, buildWorklogContext, prewarmBackend,

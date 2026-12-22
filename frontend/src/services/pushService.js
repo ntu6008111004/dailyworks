@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { thaiLlmService } from './thaiLlmService';
 import { detectBrowser, detectPlatform } from '../utils/pwaEnvironment';
 import { decodeBase64Url, isSameKey } from '../utils/pushKeys';
 import { withTimeout } from '../utils/fetchTimeout';
@@ -7,10 +6,8 @@ import { withTimeout } from '../utils/fetchTimeout';
 // Web Push for this device: turning it on and off, keeping it alive across app
 // updates, and handing it over cleanly when someone signs out.
 
-// The push API lives next to the AI API on the same backend, so production
-// needs no extra setting: .../api/ai becomes .../api/push.
-const API_BASE = (import.meta.env.VITE_PUSH_API_BASE_URL
-  || (import.meta.env.VITE_AI_API_BASE_URL || '/api/ai').replace(/\/ai\/*$/, '/push')).replace(/\/+$/, '');
+// Runs on Vercel next to this website: api/push.js.
+const API_BASE = '/api/push';
 const REQUEST_TIMEOUT_MS = 15 * 1000;
 // On a network that blocks the push service the browser never answers at all.
 // Do not shorten this: the first subscription ever made in a Chrome profile was
@@ -66,9 +63,11 @@ const subscribeStatus = (listener) => {
 };
 export const usePushStatus = () => useSyncExternalStore(subscribeStatus, () => status);
 
+const userIdOf = (user) => String(user?.ID || user?.id || '');
+
 // ── Backend ─────────────────────────────────────────────────────────────────
 async function call(path, { body, token, keepalive = false } = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const request = fetch(`${API_BASE}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -78,24 +77,24 @@ async function call(path, { body, token, keepalive = false } = {}) {
     keepalive,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+  const response = await request.catch(() => { throw fail('network'); });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.status !== 'success') throw fail(payload?.code || 'network');
   return payload.data;
 }
 
+// Proof of who is signed in, kept in memory only and tied to one account.
+let session = { userId: '', token: '' };
 async function newToken(user) {
   if (!user?._p) throw fail('session_required');
-  try {
-    return await thaiLlmService.createSession(user._u || user.Username, user._p);
-  } catch {
-    throw fail('session_required');
-  }
+  const { token } = await call('/session', { body: { username: user._u || user.Username, password: user._p } })
+    .catch((error) => { throw error.code === 'invalid_credentials' ? fail('session_required') : error; });
+  session = { userId: userIdOf(user), token };
+  return token;
 }
 
 async function callAsUser(user, path, body) {
-  const token = thaiLlmService.getSessionStatus().valid
-    ? thaiLlmService.getSessionToken()
-    : await newToken(user);
+  const token = session.token && session.userId === userIdOf(user) ? session.token : await newToken(user);
   try {
     return await call(path, { body, token });
   } catch (error) {
@@ -188,8 +187,6 @@ async function forgetDevice() {
   });
 }
 
-const userIdOf = (user) => String(user?.ID || user?.id || '');
-
 export const pushService = {
   isOn: () => status === 'on',
 
@@ -255,6 +252,7 @@ export const pushService = {
   // next time, but nothing is delivered until they sign in.
   signOut() {
     if (!SUPPORTED) return;
+    session = { userId: '', token: '' };
     forgetDevice().catch((error) => console.warn('[Push] sign-out cleanup failed', error));
     setStatus('off');
   },

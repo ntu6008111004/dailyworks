@@ -1,15 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const ai = vi.hoisted(() => ({ valid: true, createSession: null }));
-vi.mock('../../src/services/thaiLlmService', () => ({
-  thaiLlmService: {
-    getSessionStatus: () => ({ valid: ai.valid }),
-    getSessionToken: () => 'token',
-    createSession: (...args) => ai.createSession(...args),
-  },
-}));
-
 const KEY = Buffer.alloc(65, 4).toString('base64url');
 const OTHER_KEY = Buffer.alloc(65, 9).toString('base64url');
 const bytes = (key) => Uint8Array.from(Buffer.from(key, 'base64url')).buffer;
@@ -18,7 +9,7 @@ const staff = { ID: '3', Username: 'staff', _p: 'pw' };
 // A browser with one push subscription at most, and a backend that answers
 // from `replies` (a code string means an error reply).
 function browser({ permission = 'granted', answer = permission, existing = null, replies = {}, subscribe } = {}) {
-  const world = { subscription: null, calls: [], closed: 0, shown: [], made: 0 };
+  const world = { subscription: null, calls: [], closed: 0, shown: [], made: 0, signIns: 0 };
   const make = (key, endpoint) => ({
     endpoint,
     options: { applicationServerKey: bytes(key) },
@@ -46,9 +37,12 @@ function browser({ permission = 'granted', answer = permission, existing = null,
     world.calls.push([path, options.body ? JSON.parse(options.body) : null, options.headers.Authorization]);
     let reply = replies[path];
     if (Array.isArray(reply)) reply = reply.shift();
+    if (reply === 'offline') throw new TypeError('Failed to fetch');
     if (reply === 'html') return { ok: false, json: async () => { throw new Error('not json'); } };
     if (reply) return { ok: false, json: async () => ({ status: 'error', code: reply }) };
-    return { ok: true, json: async () => ({ status: 'success', data: { publicKey: KEY } }) };
+    const data = { publicKey: KEY };
+    if (path === 'session') data.token = `token-${world.signIns += 1}`;
+    return { ok: true, json: async () => ({ status: 'success', data }) };
   }));
   return world;
 }
@@ -65,8 +59,6 @@ const paths = (world) => world.calls.map(([path]) => path);
 beforeEach(() => {
   localStorage.clear();
   vi.stubEnv('PROD', true);
-  ai.valid = true;
-  ai.createSession = vi.fn(async () => 'fresh-token');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -79,7 +71,7 @@ describe('turning notifications on', () => {
     await act(() => pushService.enable(staff));
     expect(status()).toBe('on');
     expect(pushService.isOn()).toBe(true);
-    expect(world.calls.at(-1)).toEqual(['subscribe', { subscription: { endpoint: 'device-1' }, device: expect.stringContaining('คอมพิวเตอร์') }, 'Bearer token']);
+    expect(world.calls.at(-1)).toEqual(['subscribe', { subscription: { endpoint: 'device-1' }, device: expect.stringContaining('คอมพิวเตอร์') }, 'Bearer token-1']);
     await pushService.sendTest(staff);
     expect(world.calls.at(-1).slice(0, 2)).toEqual(['test', { endpoint: 'device-1' }]);
   });
@@ -111,32 +103,50 @@ describe('turning notifications on', () => {
 });
 
 describe('the login token', () => {
-  test('an expired or rejected token is renewed once', async () => {
-    const world = browser({ replies: { subscribe: ['session_required', null] } });
+  const signIns = (world) => world.calls.filter(([path]) => path === 'session').map(([, body]) => body);
+
+  test('is fetched once with the password the person signed in with', async () => {
+    const world = browser();
     const { pushService, act } = await load();
     await act(() => pushService.enable({ ...staff, _u: 'typed-name' }));
-    expect(ai.createSession).toHaveBeenCalledExactlyOnceWith('typed-name', 'pw');
-    expect(world.calls.at(-1)[2]).toBe('Bearer fresh-token');
-    ai.valid = false;
     await pushService.sendTest(staff);
-    expect(ai.createSession).toHaveBeenLastCalledWith('staff', 'pw');
+    expect(signIns(world)).toEqual([{ username: 'typed-name', password: 'pw' }]);
   });
 
-  test('without a way to renew, the user is asked to sign in again', async () => {
-    browser();
-    ai.valid = false;
+  test('is replaced once when the server no longer accepts it', async () => {
+    const world = browser({ replies: { subscribe: ['session_required', null] } });
+    const { pushService, act } = await load();
+    await act(() => pushService.enable(staff));
+    expect(world.calls.at(-1)[2]).toBe('Bearer token-2');
+    expect(signIns(world)).toHaveLength(2);
+  });
+
+  test('is never used for someone else, nor kept after signing out', async () => {
+    const world = browser();
+    const { pushService, act } = await load();
+    await act(() => pushService.enable(staff));
+    await pushService.sendTest({ ID: '4', Username: 'other', _p: 'pw4' });
+    expect(world.calls.at(-1)[2]).toBe('Bearer token-2');
+    act(() => pushService.signOut());
+    await pushService.sendTest({ ID: '4', Username: 'other', _p: 'pw4' });
+    expect(signIns(world).map((body) => body.username)).toEqual(['staff', 'other', 'other']);
+  });
+
+  test('without a way to get one, the user is asked to sign in again', async () => {
+    browser({ replies: { session: ['invalid_credentials', 'database_unavailable'] } });
     const { pushService } = await load();
     await expect(pushService.sendTest({ ID: '3' })).rejects.toMatchObject({ code: 'session_required' });
     await expect(pushService.sendTest(null)).rejects.toMatchObject({ code: 'session_required' });
-    ai.createSession = async () => { throw new Error('wrong password'); };
     await expect(pushService.sendTest(staff)).rejects.toThrow(/เข้าใหม่/);
+    await expect(pushService.sendTest(staff)).rejects.toThrow(/ขัดข้องชั่วคราว/);
   });
 
   test('other server errors are explained in plain words', async () => {
-    browser({ replies: { test: ['not_your_device', 'database_unavailable', 'html', 'something_new'] } });
+    browser({ replies: { test: ['not_your_device', 'database_unavailable', 'html', 'something_new', 'offline'] } });
     const { pushService } = await load();
     await expect(pushService.sendTest(staff)).rejects.toThrow(/บัญชีอื่น/);
     await expect(pushService.sendTest(staff)).rejects.toThrow(/ขัดข้องชั่วคราว/);
+    await expect(pushService.sendTest(staff)).rejects.toThrow(/เชื่อมต่อระบบแจ้งเตือนไม่สำเร็จ/);
     await expect(pushService.sendTest(staff)).rejects.toThrow(/เชื่อมต่อระบบแจ้งเตือนไม่สำเร็จ/);
     await expect(pushService.sendTest(staff)).rejects.toThrow(/เชื่อมต่อระบบแจ้งเตือนไม่สำเร็จ/);
   });
@@ -161,7 +171,7 @@ describe('every app start', () => {
     owned();
     const world = browser({ existing: OTHER_KEY });
     const { pushService, status, act } = await load();
-    await act(() => pushService.sync({ id: '3' }));
+    await act(() => pushService.sync({ id: '3', Username: 'staff', _p: 'pw' }));
     expect(world.made).toBe(1);
     expect(status()).toBe('on');
   });
@@ -309,15 +319,9 @@ describe('notifications while the page is open', () => {
     expect(world.shown).toEqual([]);
   });
 
-  test('uses the backend next to the AI service', async () => {
+  test('talks to the same website, not to another server', async () => {
     browser();
-    vi.stubEnv('VITE_AI_API_BASE_URL', 'https://api.example/api/ai/');
-    let app = await load();
-    await app.act(() => app.pushService.sync(staff));
-    expect(fetch.mock.calls[0][0]).toBe('https://api.example/api/push/public-key');
-    browser();
-    vi.stubEnv('VITE_AI_API_BASE_URL', '');
-    app = await load();
+    const app = await load();
     await app.act(() => app.pushService.sync(staff));
     expect(fetch.mock.calls[0][0]).toBe('/api/push/public-key');
     app.unmount();

@@ -9,6 +9,7 @@ import { UpdateNotifier } from './UpdateNotifier';
 import { MiniChatBot } from './MiniChatBot';
 import { canAccessReportsPage } from '../utils/workReports';
 import { readEnvironment } from '../utils/pwaEnvironment';
+import { CATLOG_AI_ENABLED } from '../config/features';
 
 export const Layout = () => {
   useBriefingNotifications();
@@ -19,8 +20,7 @@ export const Layout = () => {
   const navItems = [
     { name: 'หน้าภาพรวม', path: '/', icon: <LayoutDashboard size={20} /> },
     { name: 'จัดการงาน', path: '/tasks', icon: <CheckSquare size={20} /> },
-    { name: 'ไทม์ไลน์งาน', path: '/timeline', icon: <CalendarDays size={20} /> },
-    { name: 'CatLog AI', path: '/chatbot', icon: <Bot size={20} /> }
+    { name: 'ไทม์ไลน์งาน', path: '/timeline', icon: <CalendarDays size={20} /> }
   ];
 
   const perms = user?.Permissions || {};
@@ -33,7 +33,11 @@ export const Layout = () => {
   }
 
   if (canAccessReportsPage(user)) {
-    navItems.splice(navItems.length - 1, 0, { name: 'ส่งสรุปงาน', path: '/reports', icon: <FolderOpen size={20} /> });
+    navItems.push({ name: 'ส่งสรุปงาน', path: '/reports', icon: <FolderOpen size={20} /> });
+  }
+
+  if (CATLOG_AI_ENABLED) {
+    navItems.push({ name: 'CatLog AI', path: '/chatbot', icon: <Bot size={20} /> });
   }
 
   if (user?.Role === 'Admin' || user?.Role === 'Head') {
@@ -163,7 +167,7 @@ export const Layout = () => {
       </div>
       
       <NotificationPermissionModal />
-      <MiniChatBot />
+      {CATLOG_AI_ENABLED && <MiniChatBot />}
     </div>
   );
 };

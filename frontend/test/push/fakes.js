@@ -14,6 +14,7 @@ function createFakeSupabase({ tables = {}, rpc = async () => ({ data: [], error:
     const query = {
       select: () => query,
       delete: () => { action = 'delete'; return query; },
+      limit: () => query,
       eq: (column, value) => { filters.push((row) => String(row[column]) === String(value)); return query; },
       in: (column, values) => { filters.push((row) => values.map(String).includes(String(row[column]))); return query; },
       maybeSingle: async () => ({ data: run().data[0] || null, error: null }),
@@ -32,4 +33,4 @@ function createFakeSupabase({ tables = {}, rpc = async () => ({ data: [], error:
 
 const VAPID_ENV = { VAPID_PUBLIC_KEY: 'public', VAPID_PRIVATE_KEY: 'private' };
 
-module.exports = { VAPID_ENV, createFakeSupabase };
+export { VAPID_ENV, createFakeSupabase };

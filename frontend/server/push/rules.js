@@ -153,4 +153,4 @@ function buildNotifications(events, users) {
   return result;
 }
 
-module.exports = { MAX_SEPARATE_NOTIFICATIONS, buildNotifications, toIdList };
+export { MAX_SEPARATE_NOTIFICATIONS, buildNotifications, toIdList };

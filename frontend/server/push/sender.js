@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+import crypto from 'node:crypto';
 
 const TTL_SECONDS = 24 * 60 * 60;
 const SEND_TIMEOUT_MS = 15000;
@@ -13,7 +13,7 @@ function topicFor(tag) {
   return crypto.createHash('sha256').update(String(tag)).digest('base64url').slice(0, 32);
 }
 
-function createPushSender({ supabase, env = process.env, loadWebPush = () => import('web-push') }) {
+function createPushSender({ supabase, env, loadWebPush = () => import('web-push') }) {
   const vapidDetails = {
     subject: env.VAPID_SUBJECT || 'https://dailyworks-nu.vercel.app',
     publicKey: env.VAPID_PUBLIC_KEY || '',
@@ -73,4 +73,4 @@ function createPushSender({ supabase, env = process.env, loadWebPush = () => imp
   return { configured, publicKey: vapidDetails.publicKey, send, sendToUsers };
 }
 
-module.exports = { createPushSender, topicFor };
+export { createPushSender, topicFor };

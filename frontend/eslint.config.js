@@ -30,4 +30,8 @@ export default defineConfig([
     files: ['public/sw.js'],
     languageOptions: { globals: globals.serviceworker },
   },
+  {
+    files: ['api/**/*.js', 'server/**/*.js', 'test/push/**/*.js'],
+    languageOptions: { globals: globals.node },
+  },
 ])

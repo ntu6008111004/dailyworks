@@ -1,6 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { buildNotifications, toIdList } = require('../lib/pushRules');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNotifications, toIdList } from '../../server/push/rules.js';
 
 const page = { canViewBriefingPage: true };
 const users = [

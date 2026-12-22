@@ -1,5 +1,13 @@
 {
+  "regions": ["sin1"],
+  "functions": {
+    "api/push.js": { "maxDuration": 60 }
+  },
   "rewrites": [
+    {
+      "source": "/api/push/:action",
+      "destination": "/api/push?action=:action"
+    },
     {
       "source": "/api/thaillm/:path*",
       "destination": "http://thaillm.or.th/api/v1/:path*"

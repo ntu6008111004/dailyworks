@@ -30,4 +30,4 @@ function parseSubscription(value, extraHosts) {
   return { endpoint, p256dh, auth };
 }
 
-module.exports = { isAllowedEndpoint, parseSubscription };
+export { isAllowedEndpoint, parseSubscription };

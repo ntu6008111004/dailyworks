@@ -1,8 +1,8 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { createPushSender, topicFor } = require('../lib/pushSender');
-const { isAllowedEndpoint, parseSubscription } = require('../lib/pushSubscription');
-const { VAPID_ENV, createFakeSupabase } = require('./pushFakes');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPushSender, topicFor } from '../../server/push/sender.js';
+import { isAllowedEndpoint, parseSubscription } from '../../server/push/subscription.js';
+import { VAPID_ENV, createFakeSupabase } from './fakes.js';
 
 const row = (Endpoint, UserID) => ({ Endpoint, UserID, P256dh: 'p', Auth: 'a' });
 const note = { title: 't', body: 'b', url: '/', tag: 'briefing-1' };
@@ -90,10 +90,8 @@ test('the real library accepts what we give it', async () => {
   assert.deepEqual(await sender.send([]), { sent: 0, gone: 0, failed: 0 });
 });
 
-test('the default loader and environment are the real ones', async (t) => {
+test('the default loader is the real library', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const sender = createPushSender({ supabase: createFakeSupabase() });
-  assert.equal(sender.configured, Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY));
   // Bad keys make the library refuse before anything leaves this machine.
   const real = createPushSender({ supabase: createFakeSupabase(), env: VAPID_ENV });
   assert.equal((await real.send([{ row: row('https://fcm.googleapis.com/fcm/send/x', 'u1'), notification: note }])).failed, 1);

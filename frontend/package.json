@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.3",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -13,6 +16,8 @@
     "test:frontend:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-functions=90 --test-coverage-include=src/utils/catLoaderActions.js --test-coverage-include=src/utils/compressImage.js --test-coverage-include=src/utils/briefingImages.js --test-coverage-include=src/utils/briefingPermissions.js --test-coverage-include=src/utils/briefingRealtime.js --test-coverage-include=src/utils/briefingScore.js --test-coverage-include=src/utils/briefingPointLedger.js --test-coverage-include=src/utils/externalLinks.js --test-coverage-include=src/utils/updateGate.js --test-coverage-include=src/utils/briefingReviewNotes.js --test-coverage-include=src/utils/briefingSchema.js --test-coverage-include=src/utils/briefingReviewErrors.js --test-coverage-include=src/utils/briefingOrder.js --test-coverage-include=src/utils/briefingMemberScore.js --test-coverage-include=src/utils/briefingDailySummary.js --test-coverage-include=src/utils/workReports.js --test-coverage-include=src/utils/loginRedirect.js --test-coverage-include=src/utils/fetchTimeout.js --test-coverage-include=src/utils/fetchAllPages.js --test-coverage-include=src/utils/taskQuery.js --test-coverage-include=src/utils/pwaEnvironment.js --test-coverage-include=src/utils/pushKeys.js test/catLoader.test.js test/imageCompatibility.test.js test/workflowGuards.test.js test/workReports.test.js test/fetchTimeout.test.js test/fetchAllPages.test.js test/taskQuery.test.js test/pwa.test.js",
     "test:pwa": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=public/sw.js --test-coverage-include=src/utils/pwaEnvironment.js --test-coverage-include=src/utils/pushKeys.js test/pwa.test.js",
     "test:ui": "vitest run --coverage",
+    "test:push": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=server/push/*.js --test-coverage-include=api/push.js test/push/*.test.js",
+    "push:keys": "web-push generate-vapid-keys",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -26,7 +31,8 @@
     "react-hot-toast": "^2.6.0",
     "react-router-dom": "^7.13.1",
     "recharts": "^3.7.0",
-    "tailwindcss": "^4.0.0"
+    "tailwindcss": "^4.0.0",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

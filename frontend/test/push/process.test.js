@@ -1,11 +1,11 @@
-// The whole path a change takes inside the backend: queue row → rules → worker
-// → sender → the phone, with a fake push service at the end. The queue rows
+// The whole path a change takes inside the backend: queue row → rules →
+// sender → the phone, with a fake push service at the end. The queue rows
 // have the shape the database triggers write (20261222_web_push.sql).
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { createPushSender } = require('../lib/pushSender');
-const { createPushWorker } = require('../lib/pushWorker');
-const { VAPID_ENV, createFakeSupabase } = require('./pushFakes');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPushSender } from '../../server/push/sender.js';
+import { createPushQueue } from '../../server/push/queue.js';
+import { VAPID_ENV, createFakeSupabase } from './fakes.js';
 
 const page = { canViewBriefingPage: true };
 
@@ -30,14 +30,14 @@ function createSystem() {
       (phones[endpoint] ??= []).push(JSON.parse(payload).title);
     },
   });
-  const worker = createPushWorker({ supabase, sender: createPushSender({ supabase, env: VAPID_ENV, loadWebPush }) });
+  const queue = createPushQueue({ supabase, sender: createPushSender({ supabase, env: VAPID_ENV, loadWebPush }), wait: async () => {} });
   let id = 0;
   return {
     phones,
     supabase,
     change: async (Event) => {
       supabase.tables.PushOutbox.push({ ID: (id += 1), Kind: 'briefing', RefID: 'b1', Event: { op: 'UPDATE', runningId: 'BR-1', creatorId: 'staff', assignees: ['staff'], oldAssignees: ['staff'], ...Event } });
-      await worker.tick();
+      await queue.drain();
     },
   };
 }
