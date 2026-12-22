@@ -12,7 +12,8 @@ import { CustomSelect } from '../components/CustomSelect';
 import { CustomDatePicker } from '../components/CustomDatePicker';
 import { BriefingModal } from '../components/BriefingModal';
 import { BriefingTimeline } from '../components/BriefingTimeline';
-import { canDeleteBriefingRecord, canEditBriefingStatus, isUnclaimedBriefing } from '../utils/briefingPermissions';
+import { canDeleteBriefingRecord, canEditBriefingStatus, canSeeBriefing, isUnclaimedBriefing } from '../utils/briefingPermissions';
+import { useBriefingLink } from '../hooks/useBriefingLink';
 import { applyBriefingRealtimeChange } from '../utils/briefingRealtime';
 import { BRIEFING_SORT_OPTIONS, getBriefingComparator } from '../utils/briefingOrder';
 import { getBangkokMonthRange } from '../utils/briefingPointLedger';
@@ -157,19 +158,24 @@ export const Briefing = () => {
   }, [searchTerm]);
 
   const visibleBriefings = useMemo(() => {
-    return briefings.filter(b => {
-      // Accessibility Logic: Admins see all, Heads see department, others see own/assigned.
-      // A brief nobody was assigned to is open to everyone so it can be claimed.
-      if (isUnclaimedBriefing(b)) return true;
-      const isCreator = String(b.CreatorID) === String(user?.ID);
-      const isAssignee = b.Assignees?.some(id => String(id) === String(user?.ID));
-      
-      const creator = allUsers.find(u => String(u.ID) === String(b.CreatorID));
-      const isDeptHead = user?.Role === 'Head' && creator?.Department === user?.Department;
+    return briefings.filter(b => canSeeBriefing({
+      briefing: b,
+      user,
+      creatorDepartment: allUsers.find(u => String(u.ID) === String(b.CreatorID))?.Department,
+    }));
+  }, [briefings, user, allUsers]);
 
-      return isAdmin || isCreator || isAssignee || isDeptHead;
-    });
-  }, [briefings, user, isAdmin, allUsers]);
+  // /briefing?open=<ID>: a tapped notification opens that briefing directly.
+  useBriefingLink({
+    ready: !loading && allUsers.length > 0,
+    briefings: visibleBriefings,
+    canOpen: (briefing) => canSeeBriefing({
+      briefing,
+      user,
+      creatorDepartment: allUsers.find(u => String(u.ID) === String(briefing.CreatorID))?.Department,
+    }),
+    onOpen: (briefing) => { setEditingBriefing(briefing); setIsModalOpen(true); },
+  });
 
   // Everything except the two status filters.  The cards count from here, so
   // a number on a card always matches what the list shows when it is clicked.
@@ -503,7 +509,7 @@ export const Briefing = () => {
             </h2>
             <p className="text-slate-500">จัดการ แลกเปลี่ยน และติดตามงานบรีฟอย่างเป็นระบบ</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="bg-white p-1 rounded-xl shadow-sm border border-slate-200 flex">
                <button 
                 onClick={() => {
@@ -847,6 +853,7 @@ export const Briefing = () => {
 
       {isModalOpen && (
         <BriefingModal 
+          key={editingBriefing?.ID || 'new'}
           isOpen={isModalOpen}
           onClose={() => { setIsModalOpen(false); setEditingBriefing(null); }}
           onSaved={() => { setIsModalOpen(false); setEditingBriefing(null); fetchData(); }}

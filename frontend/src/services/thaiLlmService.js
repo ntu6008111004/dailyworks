@@ -249,7 +249,8 @@ async function createSession(username, password) {
  *  2. อ่าน aiToken จาก Supabase DB → ถ้ายัง valid → เอามาใช้
  *  3. ถ้า DB ไม่มี aiToken เลย หรือ หมดอายุแล้ว (1 ปี) → return 'FORCE_RELOGIN'
  *     เพื่อให้ AuthContext บังคับ logout แล้ว login ใหม่ ครั้งเดียวเพื่อสร้าง token ลง DB
- *  4. Fallback: ขอ token ใหม่จาก backend (ถ้ามี credentials)
+ *  4. Fallback: ขอ token ใหม่จาก backend ด้วยชื่อผู้ใช้ + รหัสผ่านเท่านั้น
+ *     (backend ไม่ออก token ให้ถ้าส่งแค่ userId หรือชื่อ)
  */
 async function autoRenewSession(userData) {
   if (!userData) return null;
@@ -313,23 +314,13 @@ async function autoRenewSession(userData) {
   }
 
   // 4. Fallback: Request fresh token from backend (when supabase unavailable or no userId)
-  if (!cleanUserId && !cleanUsername) return null;
+  if (!cleanUsername || !cleanPassword) return null;
 
   try {
-    const reqPayload = {};
-    if (cleanUsername && cleanPassword) {
-      reqPayload.username = cleanUsername;
-      reqPayload.password = cleanPassword;
-    } else if (cleanUserId) {
-      reqPayload.userId = cleanUserId;
-    } else if (cleanUsername) {
-      reqPayload.username = cleanUsername;
-    }
-
     const response = await fetchWithGatewayRetry(apiEndpoint('session'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(reqPayload),
+      body: JSON.stringify({ username: cleanUsername, password: cleanPassword }),
     });
     const payloadResult = await response.json().catch(() => ({}));
     const token = payloadResult.data?.token;

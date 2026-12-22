@@ -24,7 +24,7 @@ const {
   shouldSearchExternal,
   taskMetrics,
 } = require('../aiRouter');
-const { detectWorkDataset, detectWorkIntent, isHypotheticalOrCalculation, isWorkScoreQuestion, SCORE_REDIRECT_ANSWER, verifySession } = require('../lib/aiSecurity');
+const { detectWorkDataset, detectWorkIntent, isHypotheticalOrCalculation, isWorkScoreQuestion, SCORE_REDIRECT_ANSWER, signSession, verifySession } = require('../lib/aiSecurity');
 
 const SECRET = 'router-test-session-secret-with-32-characters';
 
@@ -71,11 +71,11 @@ function fakeSupabase() {
   };
 }
 
-async function withServer(run, customEnv = {}) {
+async function withServer(run, customEnv = {}, supabase = fakeSupabase()) {
   const app = express();
   app.use(express.json({ limit: '128kb' }));
   app.use('/api/ai', createAiRouter({
-    supabase: fakeSupabase(),
+    supabase,
     env: {
       AI_SESSION_SECRET: SECRET,
       THAILLM_API_KEY: 'test-key',
@@ -123,17 +123,75 @@ test('AI session endpoint issues a signed subject-only token', async () => {
   });
 });
 
-test('AI session endpoint auto-renews session for active user with userId', async () => {
+test('AI session endpoint never issues a session without a password', async () => {
+  let lookups = 0;
+  const supabase = { from() { lookups += 1; return fakeSupabase().from('Users'); } };
   await withServer(async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/ai/session`, {
+    for (const body of [
+      { userId: 'user-1' },
+      { userId: 1 },
+      { username: 'staff' },
+      { userId: 'user-1', username: 'staff' },
+      { userId: 'user-1', username: 'staff', password: '' },
+      { userId: 'user-1', username: 'staff', password: null },
+      { userId: 'user-1', username: 'staff', password: { selector: 'not-a-string' } },
+      { userId: 'user-1', password: 'encoded-password' },
+      {},
+    ]) {
+      const response = await fetch(`${baseUrl}/api/ai/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const label = JSON.stringify(body);
+      assert.equal(response.status, 400, label);
+      assert.deepEqual(await response.json(), { status: 'error', code: 'invalid_credentials' }, label);
+    }
+  }, {}, supabase);
+  assert.equal(lookups, 0);
+});
+
+test('AI session endpoint checks the username and password together', async () => {
+  const account = { ID: 'user-1', Username: '1001', Password: 'right-password' };
+  const supabase = {
+    from() {
+      const filters = {};
+      const query = {
+        select() { return query; },
+        eq(column, value) { filters[column] = value; return query; },
+        async maybeSingle() {
+          const matches = Object.entries(filters).every(([column, value]) => account[column] === value);
+          return { data: matches ? { ID: account.ID } : null, error: null };
+        },
+      };
+      return query;
+    },
+  };
+  await withServer(async (baseUrl) => {
+    const signIn = body => fetch(`${baseUrl}/api/ai/session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: 'user-1', username: 'staff' }),
+      body: JSON.stringify(body),
+    });
+    assert.equal((await signIn({ username: '1001', password: 'wrong-password' })).status, 401);
+    assert.equal((await signIn({ username: 'someone-else', password: 'right-password' })).status, 401);
+    // The user ID is ignored, so it cannot turn a wrong password into a session.
+    assert.equal((await signIn({ userId: 'user-1', username: '1001', password: 'wrong-password' })).status, 401);
+    assert.equal((await signIn({ username: '1001', password: 'right-password' })).status, 200);
+    assert.equal((await signIn({ username: 1001, password: 'right-password' })).status, 200);
+  }, {}, supabase);
+});
+
+test('a session issued before passwords became mandatory keeps working', async () => {
+  const token = signSession({ sub: 'user-1' }, SECRET, 10 * 365 * 24 * 60 * 60);
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'คะแนนของฉันเท่าไหร่' }] }),
     });
     assert.equal(response.status, 200);
-    const payload = await response.json();
-    const session = verifySession(payload.data.token, SECRET);
-    assert.equal(session.sub, 'user-1');
+    assert.equal((await response.json()).data.answer, SCORE_REDIRECT_ANSWER);
   });
 });
 
@@ -153,7 +211,7 @@ test('AI status endpoint identifies the deployed freshness-guard build', async (
     const response = await fetch(`${baseUrl}/api/ai`);
     assert.equal(response.status, 200);
     const payload = await response.json();
-    assert.equal(payload.build, '2026-07-23-auto-session-renew-v7');
+    assert.equal(payload.build, '2026-12-22-password-only-session-v8');
     assert.equal(payload.model, 'qwen3.6-35b-a3b');
     assert.equal(payload.capabilities.includes('freshness-guard'), true);
     assert.equal(payload.capabilities.includes('data-agent-planner'), true);
@@ -362,7 +420,7 @@ test('AI chat endpoint answers a score question with a fixed redirect and never 
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const { data: { token } } = await sessionRes.json();
       const chatRes = await fetch(`${baseUrl}/api/ai/chat`, {
@@ -487,7 +545,7 @@ test('AI chat endpoint calls ThaiLLM with default model qwen3.6-35b-a3b', async 
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const sessionData = await sessionRes.json();
       const token = sessionData.data.token;
@@ -542,7 +600,7 @@ test('AI chat endpoint respects configured THAILLM_MODEL in env', async () => {
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const sessionData = await sessionRes.json();
       const token = sessionData.data.token;
@@ -590,7 +648,7 @@ test('AI chat endpoint returns 503 when upstream provider fails and no fallback 
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const sessionData = await sessionRes.json();
       const token = sessionData.data.token;
@@ -641,7 +699,7 @@ test('AI chat endpoint processes calculation mode with model', async () => {
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const sessionData = await sessionRes.json();
       const token = sessionData.data.token;
@@ -691,7 +749,7 @@ test('AI chat endpoint strips untagged English reasoning process and keeps only 
       const sessionRes = await fetch(`${baseUrl}/api/ai/session`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'user-1' }),
+        body: JSON.stringify({ username: 'staff', password: 'encoded-password' }),
       });
       const sessionData = await sessionRes.json();
       const token = sessionData.data.token;

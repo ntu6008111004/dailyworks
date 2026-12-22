@@ -1,11 +1,14 @@
 import React, { Suspense, useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, CheckSquare, CalendarDays, LogOut, Menu, X, Users, Database, ShieldCheck, NotebookTabs, ClipboardCheck, Bot, FolderOpen } from 'lucide-react';
+import { LayoutDashboard, CheckSquare, CalendarDays, LogOut, Menu, X, Users, Database, ShieldCheck, NotebookTabs, ClipboardCheck, Bot, FolderOpen, Download, Bell } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBriefingNotifications } from '../hooks/useBriefingNotifications';
 import { NotificationPermissionModal } from './NotificationPermissionModal';
+import { InstallBanner } from './InstallBanner';
+import { UpdateNotifier } from './UpdateNotifier';
 import { MiniChatBot } from './MiniChatBot';
 import { canAccessReportsPage } from '../utils/workReports';
+import { readEnvironment } from '../utils/pwaEnvironment';
 
 export const Layout = () => {
   useBriefingNotifications();
@@ -43,6 +46,7 @@ export const Layout = () => {
     navItems.push({ name: 'Role Management', path: '/admin/roles', icon: <ShieldCheck size={20} /> });
   }
 
+  const [isInstalled] = useState(() => readEnvironment().standalone);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const isChatbotPage = location.pathname === '/chatbot';
 
@@ -57,7 +61,7 @@ export const Layout = () => {
       )}
 
       {/* Sidebar */}
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 glass flex flex-col border-r border-slate-200 transform transition-transform duration-300 md:relative md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside className={`app-sidebar fixed inset-y-0 left-0 z-50 w-64 glass flex flex-col border-r border-slate-200 transform transition-transform duration-300 md:relative md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="p-6 border-b border-slate-200/50 flex items-center justify-between">
           <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-blue-400 bg-clip-text text-transparent">
             WorkLogs
@@ -114,6 +118,14 @@ export const Layout = () => {
               )}
             </div>
           </Link>
+          <Link
+            to="/install"
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+          >
+            {isInstalled ? <Bell size={18} /> : <Download size={18} />}
+            {isInstalled ? 'ตั้งค่าการแจ้งเตือน' : 'ติดตั้งแอป / แจ้งเตือน'}
+          </Link>
           <button
             onClick={logout}
             className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-xl transition-colors"
@@ -136,6 +148,10 @@ export const Layout = () => {
             <Menu size={24} />
           </button>
         </header>
+
+        {/* Part of the page flow, so neither bar ever covers a button. */}
+        <UpdateNotifier />
+        <InstallBanner />
 
         {/* Page Content */}
         <main className={`flex-1 min-h-0 ${isChatbotPage ? 'overflow-hidden p-0 md:p-8' : 'overflow-y-auto p-4 md:p-8'}`}>

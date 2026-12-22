@@ -129,6 +129,8 @@ test('mandatory update gate remembers an acknowledged release on this device', (
   assert.equal(updateGateDecision({ currentVersion: 200, serverVersion: 201 }), 'prompt');
   assert.equal(updateGateDecision({ currentVersion: 200, serverVersion: 201, attemptedVersion: 201 }), 'acknowledged');
   assert.equal(updateGateDecision({ currentVersion: 200, serverVersion: 202, attemptedVersion: 201 }), 'prompt');
+  assert.equal(updateGateDecision({ currentVersion: 200, serverVersion: 150 }), 'prompt');
+  assert.equal(updateGateDecision({ currentVersion: 200, serverVersion: 0 }), 'none');
 });
 
 test('reference links open only safe external web URLs', () => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { apiService, supabase } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { pushService } from '../services/pushService';
 import { shouldShowBriefingNotification } from '../utils/briefingRealtime';
 
 const toAssigneeList = (value) => {
@@ -66,11 +67,16 @@ export const useBriefingNotifications = () => {
       : isReview
         ? `บรีฟ #${briefing.RunningID || ''} ถูกส่งเข้าตรวจแล้ว`
         : `บรีฟ #${briefing.RunningID || ''} เปลี่ยนสถานะเป็น ${briefing.Status || 'อัปเดตใหม่'}`;
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body, icon: '/favicon.ico', tag: `briefing-${id}` });
+    // With Web Push on, the backend sends the same news to this device itself.
+    if (!pushService.isOn()) {
+      const creatorDepartment = usersById.current.get(String(briefing.CreatorID))?.Department;
+      const reviews = user?.Role === 'Admin' || (user?.Role === 'Head' && creatorDepartment === user?.Department);
+      const page = isReview && reviews ? '/briefing/review' : '/briefing';
+      pushService.showLocal(title, { body, tag: `briefing-${id}`, url: `${page}?open=${encodeURIComponent(id)}` })
+        .catch((error) => console.warn('[Briefing realtime] system notification failed', error));
     }
     toast.success(`${title}: ${body}`, { duration: 6000, position: 'bottom-right' });
-  }, [isRelevant, user?.ID]);
+  }, [isRelevant, user?.Department, user?.ID, user?.Role]);
 
   useEffect(() => {
     if (!user?.ID || !supabase?.channel) return undefined;

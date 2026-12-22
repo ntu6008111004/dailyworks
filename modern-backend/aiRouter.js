@@ -14,9 +14,10 @@ const {
   validateChatMessages,
   validateCredentialInput,
   validateProviderUrl,
-  verifySession,
 } = require('./lib/aiSecurity');
 const { requestDataPlan } = require('./lib/dataAgent');
+const { createRateLimiter } = require('./lib/rateLimiter');
+const { createRequireSession } = require('./lib/requireSession');
 
 const TASK_FIELDS = 'ID, Detail, Status, Priority, StartDate, DueDate, UserID, StaffName, Department, CreatedAt, CompletedAt';
 const TASK_METRIC_FIELDS = 'ID, Status, StartDate, DueDate, CreatedAt, CompletedAt, StaffName, Department';
@@ -31,27 +32,6 @@ const PERSISTENT_AI_SESSION_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
 function clip(value, maxLength = 240) {
   const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
   return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
-}
-
-function createRateLimiter({ perSecond = 5, perMinute = 60 } = {}) {
-  const buckets = new Map();
-  return (key) => {
-    const now = Date.now();
-    const timestamps = (buckets.get(key) || []).filter(timestamp => now - timestamp < 60000);
-    const lastSecond = timestamps.filter(timestamp => now - timestamp < 1000);
-    if (lastSecond.length >= perSecond || timestamps.length >= perMinute) {
-      buckets.set(key, timestamps);
-      return false;
-    }
-    timestamps.push(now);
-    buckets.set(key, timestamps);
-    if (buckets.size > 5000) {
-      for (const [bucketKey, values] of buckets) {
-        if (!values.some(timestamp => now - timestamp < 60000)) buckets.delete(bucketKey);
-      }
-    }
-    return true;
-  };
 }
 
 function postgrestOrValue(value) {
@@ -1609,35 +1589,14 @@ function createAiRouter({ supabase, env = process.env }) {
   router.get('/', (_req, res) => res.json({
     status: 'online',
     service: 'CatLog AI API',
-    build: '2026-07-23-auto-session-renew-v7',
+    build: '2026-12-22-password-only-session-v8',
     model: env.THAILLM_MODEL || 'qwen3.6-35b-a3b',
     currentDate: bangkokNow(),
     capabilities: ['data-agent-planner', 'worklogs-rbac', 'web-search', 'freshness-guard', 'conversation-memory', 'calculation-mode', 'text-summary'],
     endpoints: ['POST /api/ai/session', 'POST /api/ai/chat'],
   }));
 
-  async function requireAiSession(req, res, next) {
-    if (!supabase || !env.AI_SESSION_SECRET) {
-      return res.status(503).json({ status: 'error', code: 'ai_not_configured' });
-    }
-    const authorization = req.get('authorization') || '';
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    const session = verifySession(token, env.AI_SESSION_SECRET);
-    if (!session) return res.status(401).json({ status: 'error', code: 'session_required' });
-
-    try {
-      const { data: user, error } = await supabase
-        .from('Users')
-        .select('ID, Username, Name, Role, Department')
-        .eq('ID', session.sub)
-        .maybeSingle();
-      if (error || !user) return res.status(401).json({ status: 'error', code: 'session_required' });
-      req.aiUser = user;
-      return next();
-    } catch (error) {
-      return next(error);
-    }
-  }
+  const requireAiSession = createRequireSession({ supabase, env });
 
   async function persistAiTokenToUser(userId, token) {
     if (!supabase || !userId || !token) return;
@@ -1656,59 +1615,30 @@ function createAiRouter({ supabase, env = process.env }) {
     if (!supabase || !env.AI_SESSION_SECRET) {
       return res.status(503).json({ status: 'error', code: 'ai_not_configured' });
     }
-    const { username, password, userId } = req.body || {};
-
-    const rawUsername = typeof username === 'string' ? username.trim() : (typeof username === 'number' ? String(username) : '');
-    const rawUserId = typeof userId === 'string' || typeof userId === 'number' ? String(userId).trim() : '';
-    const rawPassword = typeof password === 'string' ? password : '';
-
-    if (rawPassword) {
-      const credentials = validateCredentialInput(rawUsername, rawPassword);
-      if (!credentials) return res.status(400).json({ status: 'error', code: 'invalid_credentials' });
-      if (!ipLimiter(`session:${req.ip}`)) {
-        return res.status(429).json({ status: 'error', code: 'rate_limit' });
-      }
-
-      try {
-        const { data: user, error } = await supabase
-          .from('Users')
-          .select('ID')
-          .eq('Username', credentials.username)
-          .eq('Password', credentials.password)
-          .maybeSingle();
-        if (error || !user) return res.status(401).json({ status: 'error', code: 'invalid_credentials' });
-
-        const token = signSession({ sub: user.ID }, env.AI_SESSION_SECRET, PERSISTENT_AI_SESSION_TTL_SECONDS);
-        persistAiTokenToUser(user.ID, token).catch(() => {});
-        return res.json({ status: 'success', data: { token, expiresIn: PERSISTENT_AI_SESSION_TTL_SECONDS } });
-      } catch (error) {
-        return res.status(500).json({ status: 'error', code: 'session_failed' });
-      }
+    // A username or user ID alone proves nothing: every user ID is visible to
+    // the whole team. Only the password may be exchanged for a session.
+    const { username, password } = req.body || {};
+    const credentials = validateCredentialInput(typeof username === 'number' ? String(username) : username, password);
+    if (!credentials) return res.status(400).json({ status: 'error', code: 'invalid_credentials' });
+    if (!ipLimiter(`session:${req.ip}`)) {
+      return res.status(429).json({ status: 'error', code: 'rate_limit' });
     }
 
-    if (rawUserId || rawUsername) {
-      if (!ipLimiter(`session:${req.ip}`)) {
-        return res.status(429).json({ status: 'error', code: 'rate_limit' });
-      }
-      try {
-        let query = supabase.from('Users').select('ID');
-        if (rawUserId) {
-          query = query.eq('ID', rawUserId);
-        } else if (rawUsername) {
-          query = query.or(`Username.eq.${postgrestOrValue(rawUsername)},Name.eq.${postgrestOrValue(rawUsername)}`);
-        }
-        const { data: user, error } = await query.maybeSingle();
-        if (error || !user) return res.status(401).json({ status: 'error', code: 'invalid_credentials' });
+    try {
+      const { data: user, error } = await supabase
+        .from('Users')
+        .select('ID')
+        .eq('Username', credentials.username)
+        .eq('Password', credentials.password)
+        .maybeSingle();
+      if (error || !user) return res.status(401).json({ status: 'error', code: 'invalid_credentials' });
 
-        const token = signSession({ sub: user.ID }, env.AI_SESSION_SECRET, PERSISTENT_AI_SESSION_TTL_SECONDS);
-        persistAiTokenToUser(user.ID, token).catch(() => {});
-        return res.json({ status: 'success', data: { token, expiresIn: PERSISTENT_AI_SESSION_TTL_SECONDS } });
-      } catch (error) {
-        return res.status(500).json({ status: 'error', code: 'session_failed' });
-      }
+      const token = signSession({ sub: user.ID }, env.AI_SESSION_SECRET, PERSISTENT_AI_SESSION_TTL_SECONDS);
+      persistAiTokenToUser(user.ID, token).catch(() => {});
+      return res.json({ status: 'success', data: { token, expiresIn: PERSISTENT_AI_SESSION_TTL_SECONDS } });
+    } catch (error) {
+      return res.status(500).json({ status: 'error', code: 'session_failed' });
     }
-
-    return res.status(400).json({ status: 'error', code: 'invalid_credentials' });
   });
 
   // Lightweight wakeup ping — no auth required, used by frontend to pre-warm

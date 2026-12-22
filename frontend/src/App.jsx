@@ -4,7 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Login } from './views/Login';
 import { Unauthorized } from './views/Unauthorized';
 import { Toaster } from 'react-hot-toast';
-import { UpdateNotifier } from './components/UpdateNotifier';
+import { PwaBridge } from './components/PwaBridge';
 import { withTimeout } from './utils/fetchTimeout';
 
 // Each page is its own chunk so the login screen does not download the
@@ -41,6 +41,7 @@ const Briefing = lazyPage(() => import('./views/Briefing'), 'Briefing');
 const BriefingReview = lazyPage(() => import('./views/BriefingReview'), 'BriefingReview');
 const ChatbotWorklog = lazyPage(() => import('./views/ChatbotWorklog'), 'ChatbotWorklog');
 const WorkReports = lazyPage(() => import('./views/WorkReports'), 'WorkReports');
+const Install = lazyPage(() => import('./views/Install'), 'Install');
 
 const RouteFallback = () => (
   <div className="flex min-h-[50vh] items-center justify-center">
@@ -66,11 +67,12 @@ function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <UpdateNotifier />
+        <PwaBridge />
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
+          <Route path="/install" element={<Install />} />
           <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             <Route index element={<Dashboard />} />
             <Route path="tasks" element={<Tasks />} />

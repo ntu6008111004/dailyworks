@@ -12,6 +12,7 @@ import { getBriefingImages, parseStoredImageArray } from '../utils/briefingImage
 import { compressImageDetails, getImageFiles, snapshotSelectedFiles } from '../utils/compressImage';
 import { getBriefingReviewParticipants, getOverdueDays, toBangkokDateKey } from '../utils/briefingPointLedger';
 import { compareBriefingsForReview } from '../utils/briefingOrder';
+import { useBriefingLink } from '../hooks/useBriefingLink';
 import { normalizeExternalLink } from '../utils/externalLinks';
 import { MAX_REVIEW_COMMENT_IMAGES, requiresReviewComment } from '../utils/briefingReviewNotes';
 import {
@@ -186,6 +187,15 @@ export const BriefingReview = () => {
     return true;
   }), [briefings, users, isAdmin, user?.Department, department]);
 
+  // /briefing/review?open=<ID>: a tapped notification opens that review.
+  useBriefingLink({
+    ready: !loading && users.length > 0,
+    briefings: scopedBriefings,
+    canOpen: (briefing) => isAdmin || (isHead
+      && users.find((item) => String(item.ID) === String(briefing.CreatorID))?.Department === user?.Department),
+    onOpen: setSelected,
+  });
+
   const userOptions = useMemo(() => {
     const ids = new Set();
     scopedBriefings.forEach((briefing) => { ids.add(String(briefing.CreatorID)); (briefing.Assignees || []).forEach((id) => ids.add(String(id))); });
@@ -295,7 +305,7 @@ export const BriefingReview = () => {
       </section>}
 
       {loading ? <div className="flex min-h-64 items-center justify-center text-slate-500"><Loader2 className="mr-2 animate-spin" />กำลังโหลดคิวตรวจงาน…</div> : visibleBriefings.length ? (viewMode === 'table' ? <ReviewTable briefings={visibleBriefings} users={users} memberScores={memberScores} onSelect={setSelected} /> : <div className="grid gap-4 xl:grid-cols-2">{visibleBriefings.map((item) => <ReviewCard key={item.ID} briefing={item} users={users} memberScores={memberScores} onClick={() => setSelected(item)} />)}</div>) : <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-slate-200 bg-white text-center text-slate-400"><ClipboardCheck size={34} className="mb-3" /><h2 className="font-black text-slate-600">ไม่มีงานในคิวที่เลือก</h2><p className="mt-1 text-sm">เมื่องานถูกส่งตรวจ จะปรากฏในหน้านี้ทันที</p></div>}
-      {selected && <ReviewDialog briefing={selected} users={users} onClose={() => setSelected(null)} onScoresSaved={(briefingId, rows) => setMemberScores((current) => [...current.filter((item) => String(item.BriefingID) !== String(briefingId)), ...rows])} onChanged={async () => { setSelected(null); await load(true); await loadSubmissions(); }} />}
+      {selected && <ReviewDialog key={selected.ID} briefing={selected} users={users} onClose={() => setSelected(null)} onScoresSaved={(briefingId, rows) => setMemberScores((current) => [...current.filter((item) => String(item.BriefingID) !== String(briefingId)), ...rows])} onChanged={async () => { setSelected(null); await load(true); await loadSubmissions(); }} />}
     </div>
   );
 };

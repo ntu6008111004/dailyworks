@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getSafeRedirectPath } from '../utils/loginRedirect';
 import { useAuth } from '../context/AuthContext';
-import { LogIn } from 'lucide-react';
+import { Download, LogIn } from 'lucide-react';
+import { readEnvironment } from '../utils/pwaEnvironment';
 import toast from 'react-hot-toast';
 
 export const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [isInstalled] = useState(() => readEnvironment().standalone);
   const { login, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -84,6 +86,12 @@ export const Login = () => {
             {loading ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ'}
           </button>
         </form>
+
+        {!isInstalled && (
+          <Link to="/install" className="mt-6 flex items-center justify-center gap-2 text-sm font-medium text-blue-600 hover:text-blue-700">
+            <Download size={16} /> ติดตั้งเป็นแอปบนเครื่องนี้
+          </Link>
+        )}
       </div>
     </div>
   );

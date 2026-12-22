@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import {
   UPDATE_ATTEMPT_KEY,
   updateGateDecision,
@@ -8,7 +7,7 @@ import {
 
 // The build time injected version
 /* global __APP_VERSION__ */
-const CURRENT_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 0;
+const CURRENT_VERSION = __APP_VERSION__;
 
 function formatPublishedAt(timestamp) {
   const date = new Date(Number(timestamp));
@@ -19,6 +18,8 @@ function formatPublishedAt(timestamp) {
   }).format(date);
 }
 
+// A page left open keeps running the old version. This offers the new one as a
+// bar inside the page: it never reloads by itself and never covers a form.
 export const UpdateNotifier = () => {
   const [updateInfo, setUpdateInfo] = useState(null);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -26,6 +27,8 @@ export const UpdateNotifier = () => {
   const checkInterval = useRef(null);
   const isNavigating = useRef(false);
 
+  // Clears caches only. Never unregister the service worker here: the push
+  // subscription lives on its registration, so every device would go silent.
   const clearOldCaches = useCallback(async () => {
     if (!('caches' in window)) return;
     try {
@@ -90,12 +93,13 @@ export const UpdateNotifier = () => {
         // newer server version can prompt normally in the future.
         try { localStorage.removeItem(UPDATE_ATTEMPT_KEY); } catch { /* no-op */ }
         sessionStorage.removeItem(UPDATE_ATTEMPT_KEY);
+        setUpdateInfo(null);
         return;
       }
 
       if (decision === 'acknowledged') {
         // The user already pressed update for this exact release on this
-        // device. Never reopen the same mandatory popup, even if a PWA/CDN
+        // device. Never show the same offer again, even if a PWA/CDN
         // still reports the previous bundle version for a short period.
         setUpdateInfo(null);
         return;
@@ -124,97 +128,52 @@ export const UpdateNotifier = () => {
       }
     };
 
+    // An installed app on a phone is resumed, not reloaded, and does not
+    // reliably get a focus event when that happens.
+    const handleVisible = () => { if (!document.hidden) handleFocus(); };
+
     window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisible);
     
     return () => {
       clearInterval(checkInterval.current);
       window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisible);
     };
   }, [checkForUpdates]);
 
-  const handleUpdate = async () => {
+  const handleUpdate = () => {
     setIsUpdating(true);
-    toast.success('กำลังเคลียร์ข้อมูลเก่าเพื่ออัปเดต...', { icon: '🧹', position: 'bottom-center' });
-    
-    const serverVersion = updateInfo.timestamp;
-    // Persist before any async cache work so another focus/version check cannot
-    // reopen this release while the navigation is still in progress.
-    rememberAttemptedVersion(serverVersion);
-
-    // Slight delay allows the confirmation toast to show.
-    setTimeout(() => {
-      reloadForVersion(serverVersion);
-    }, 1500);
+    reloadForVersion(updateInfo.timestamp);
   };
 
   if (!updateInfo) return null;
 
-  const changelog = Array.isArray(updateInfo.changelog) && updateInfo.changelog.length
-    ? updateInfo.changelog.slice(0, 4)
-    : ['ปรับปรุงประสิทธิภาพและความเสถียรของระบบ'];
+  const changelog = Array.isArray(updateInfo.changelog) ? updateInfo.changelog.slice(0, 4) : [];
 
   return (
-    <div className="ios-glass-overlay !z-[9999] p-4" role="dialog" aria-modal="true" aria-label="จำเป็นต้องอัปเดตระบบ">
-      <div className="ios-soft-card w-full max-w-md overflow-hidden">
-        {/* Top Glow Accent */}
-        <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-purple-400 via-fuchsia-400 to-indigo-400" />
-        
-        {/* Header Section */}
-        <div className="px-5 pt-5 pb-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 flex items-center justify-center bg-gradient-to-br from-violet-100 to-fuchsia-100 text-violet-600 rounded-2xl border border-violet-200/70 shadow-sm">
-              <Sparkles size={25} />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-violet-600 mb-0.5">มีอัปเดตใหม่พร้อมใช้งาน</p>
-              <h3 className="text-xl font-black text-slate-800 tracking-tight leading-tight">จำเป็นต้องอัปเดตระบบ</h3>
-            </div>
-          </div>
-        </div>
-
-        {/* Content Section */}
-        <div className="px-5 pb-5">
-          <div className="rounded-xl bg-violet-50 border border-violet-100 px-3 py-2.5 mb-3">
-            <p className="text-sm font-semibold text-slate-700">อัปเดตนี้มีรายการใหม่ {changelog.length} รายการ</p>
-              <p className="text-xs text-slate-500 mt-0.5">กรุณาอัปเดตก่อนใช้งานต่อ</p>
-          </div>
-
-          <div className="space-y-2.5 mb-4" aria-label="รายการอัปเดตใหม่">
-            {changelog.map((log, i) => (
-              <article key={i} className="flex gap-2.5 rounded-xl border border-slate-100 bg-white/70 px-3 py-2.5 shadow-sm">
-                <div className="w-6 h-6 flex items-center justify-center bg-emerald-50 rounded-full shrink-0 mt-0.5">
-                  <CheckCircle2 className="text-emerald-600" size={15} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm leading-5 text-slate-700 font-medium break-words">{log}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <button
-            onClick={handleUpdate}
-            disabled={isUpdating}
-            className={`w-full py-3.5 px-6 ios-glass-btn flex items-center justify-center gap-3 font-black text-base transition-all shrink-0 ${
-              isUpdating ? 'opacity-50 grayscale cursor-not-allowed' : ''
-            }`}
-          >
-            {isUpdating ? (
-              <>
-                <RefreshCw size={22} className="animate-spin" />
-                กำลังอัปเดต...
-              </>
-            ) : (
-              <>
-                <RefreshCw size={22} />
-                อัปเดตระบบเลย
-              </>
-            )}
-          </button>
-          
-          <p className="text-center text-[11px] text-slate-400 mt-3">เผยแพร่เมื่อ {formatPublishedAt(updateInfo.timestamp)}</p>
-        </div>
+    <div role="status" className="border-b border-violet-200 bg-violet-50 px-4 py-2.5 text-slate-800 md:px-8">
+      <div className="flex items-center gap-3">
+        <Sparkles size={20} className="shrink-0 text-violet-600" aria-hidden="true" />
+        <p className="min-w-0 flex-1 text-sm font-medium">มีเวอร์ชันใหม่ บันทึกงานที่ทำค้างก่อน แล้วกดอัปเดต</p>
+        <button
+          type="button"
+          onClick={handleUpdate}
+          disabled={isUpdating}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-violet-700 disabled:opacity-60"
+        >
+          <RefreshCw size={15} className={isUpdating ? 'animate-spin' : ''} />
+          {isUpdating ? 'กำลังอัปเดต' : 'อัปเดต'}
+        </button>
       </div>
+      {changelog.length > 0 && (
+        <details className="pl-8 text-sm text-slate-600">
+          <summary className="w-fit cursor-pointer py-1 text-violet-700">มีอะไรใหม่ ({formatPublishedAt(updateInfo.timestamp)})</summary>
+          <ul className="list-disc space-y-1 pb-1 pl-5">
+            {changelog.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </details>
+      )}
     </div>
   );
 };

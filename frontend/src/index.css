@@ -306,6 +306,16 @@ body,
   height: 100dvh;
 }
 
+/* Installed app: keep the menu and content clear of the phone's status bar
+   and home bar. Both are 0 in a normal browser tab. */
+@media (display-mode: standalone) {
+  .app-shell,
+  .app-sidebar {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 /* Specific optimizations for headings and small text */
 h1, h2, h3, h4, h5, h6 {
   letter-spacing: 0.01em; /* Tighter for big text */

@@ -5,6 +5,7 @@ import { Upload, Camera, Save, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { LoadingModal } from '../components/LoadingModal';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { PushSettings } from '../components/PushSettings';
 import { compressImage, isImageFile } from '../utils/compressImage';
 
 export const MyProfile = () => {
@@ -236,6 +237,8 @@ export const MyProfile = () => {
           </div>
         </form>
       </div>
+
+      <PushSettings />
 
       <ConfirmModal
         isOpen={isConfirmOpen}

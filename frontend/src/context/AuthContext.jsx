@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { apiService } from '../services/api';
 import { thaiLlmService } from '../services/thaiLlmService';
+import { pushService } from '../services/pushService';
 
 const AuthContext = createContext();
 
@@ -221,6 +222,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = useCallback(() => {
+    pushService.signOut();
     thaiLlmService.clearSession();
     setAiSessionReady(false);
     setUser(null);
@@ -234,6 +236,16 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('chatbot_active_room');
     localStorage.removeItem('chatbot_mini_messages');
     eraseCookie(STORAGE_KEY);
+  }, []);
+
+  // Signing out in one tab signs out every other tab of this browser. A tab
+  // left behind would keep announcing the previous person's work.
+  React.useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === STORAGE_KEY && event.newValue === null) setUser(null);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   React.useEffect(() => {

@@ -66,6 +66,11 @@ export default defineConfig(({ mode }) => {
         changeOrigin: true,
         secure: true,
       },
+      '/api/push': {
+        target: env.VITE_AI_PROXY_TARGET || 'http://localhost:3001',
+        changeOrigin: true,
+        secure: true,
+      },
       // Client-key fallback for ThaiLLM in local development. In production
       // the matching Vercel rewrite keeps this HTTP upstream off the browser.
       '/api/thaillm': {

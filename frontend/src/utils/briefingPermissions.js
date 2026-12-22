@@ -87,6 +87,15 @@ export function isUnclaimedBriefing(briefing) {
   return toIdList(briefing.Assignees).length === 0;
 }
 
+// Who may open a briefing at all: admins, its creator, its assignees and the
+// head of the creator's department. Unclaimed work is open to everyone.
+export function canSeeBriefing({ briefing, user, creatorDepartment }) {
+  if (!briefing) return false;
+  if (user?.Role === 'Admin' || isUnclaimedBriefing(briefing)) return true;
+  if (isBriefingCreator(briefing, user?.ID) || isBriefingAssignee(briefing, user?.ID)) return true;
+  return user?.Role === 'Head' && creatorDepartment === user?.Department;
+}
+
 export function canClaimBriefing({ briefing, userId }) {
   return Boolean(userId) && isUnclaimedBriefing(briefing);
 }
