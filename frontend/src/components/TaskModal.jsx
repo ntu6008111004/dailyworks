@@ -6,6 +6,7 @@ import { ConfirmModal } from './ConfirmModal';
 import { CustomSelect } from './CustomSelect';
 import { CustomDatePicker } from './CustomDatePicker';
 import { compressImageDetails, formatImageSize, getImageFiles } from '../utils/compressImage';
+import { TASK_STATUS_FLOW, statusOptions } from '../utils/statusStyles';
 
 export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true }) => {
   
@@ -228,39 +229,36 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
         {/* Top Accent Line */}
         <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
 
-        <div className="px-8 py-5 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">
-              {task ? 'แก้ไขข้อมูลงาน' : 'เพิ่มงานใหม่'}
-            </h2>
-            <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest mt-1">Task Management Suite</p>
-          </div>
+        <div className="px-5 py-4 sm:px-8 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="text-xl font-bold text-slate-900">
+            {task ? 'แก้ไขข้อมูลงาน' : 'เพิ่มงานใหม่'}
+          </h2>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all active:scale-90 shadow-sm border border-slate-200">
             <X size={20} />
           </button>
         </div>
 
-        <div className="p-8 overflow-y-auto flex-1 custom-scrollbar bg-white/50">
+        <div className="p-5 sm:p-8 overflow-y-auto flex-1 custom-scrollbar bg-white/50">
           <form id="task-form" onSubmit={attemptSubmit} className="space-y-8">
             <div className="space-y-6">
               <div className="group">
-                <label className="block text-[13px] font-bold text-slate-900 mb-1.5 uppercase tracking-wider ml-0.5">ชื่อโปรเจค / งานหลัก</label>
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">ชื่อโปรเจค / งานหลัก</label>
                 <input
                   type="text"
                   value={project}
                   onChange={e => setProject(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all placeholder:text-slate-400 font-semibold text-slate-800 text-sm"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all placeholder:text-slate-400 font-semibold text-slate-800 text-sm"
                   placeholder="เช่น ปรับปรุงระบบเครือข่าย ปี 2568"
                 />
               </div>
 
               <div>
-                <label className="block text-[13px] font-bold text-slate-900 mb-1.5 uppercase tracking-wider ml-0.5">รายละเอียดงาน <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">รายละเอียดงาน <span className="text-red-500">*</span></label>
                 <textarea
                   required
                   value={formData.Detail}
                   onChange={e => setFormData({ ...formData, Detail: e.target.value })}
-                  className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all resize-y min-h-[120px] font-medium text-slate-800 leading-relaxed text-sm"
+                  className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all resize-y min-h-[120px] font-medium text-slate-800 leading-relaxed text-sm"
                   placeholder="พิมพ์รายละเอียดงานที่นี่..."
                 />
               </div>
@@ -270,12 +268,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                   label="สถานะการทำงาน"
                   value={formData.Status}
                   onChange={val => setFormData({ ...formData, Status: val })}
-                  options={[
-                    'ยังไม่เริ่ม',
-                    'กำลังทำ',
-                    'รอตรวจ',
-                    'เสร็จสิ้น'
-                  ]}
+                  options={statusOptions(TASK_STATUS_FLOW)}
                 />
                 <CustomSelect
                   label="ความเร่งด่วน"
@@ -289,6 +282,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                 <CustomDatePicker
                   label="วันที่เริ่มดำเนินการ"
                   required
+                  clearable={false}
                   selectedDate={formData.StartDate}
                   onChange={date => setFormData({ ...formData, StartDate: date })}
                 />
@@ -302,7 +296,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
 
               {/* Link Input */}
               <div className="pt-2">
-                <label className="block text-[12px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider ml-0.5 flex items-center gap-2">
+                <label className="text-sm font-semibold text-slate-700 mb-1.5 flex items-center gap-2">
                   <div className="w-5 h-5 flex items-center justify-center bg-blue-500/10 rounded-lg">
                     <LinkIcon size={12} className="text-blue-600" />
                   </div>
@@ -313,20 +307,18 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                   placeholder="https://example.com"
                   value={link}
                   onChange={e => setLink(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none text-blue-600 font-semibold text-sm"
+                  className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none text-blue-600 font-semibold text-sm"
                 />
               </div>
 
               {/* Image Upload Area */}
-              <div className="ios-glass-pill p-5 border-white/40">
-                <label className="block text-[12px] font-bold text-slate-600 mb-4 uppercase tracking-wider flex items-center justify-between">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                <label className="text-sm font-semibold text-slate-700 mb-3 flex items-center justify-between">
                   <span className="flex items-center gap-2">
                     <ImageIcon size={16} className="text-indigo-500" />
                     รูปภาพประกอบ ({images.length + newImages.length}/4)
                   </span>
-                  <span className="text-[9px] px-2 py-1 bg-white/50 rounded-lg text-slate-500 border border-white/60">
-                    Max 4 Pics
-                  </span>
+                  <span className="text-xs font-normal text-slate-500">สูงสุด 4 รูป</span>
                 </label>
 
                 <div 
@@ -349,7 +341,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                   {newImages.map((img, idx) => (
                     <div key={`new-${idx}`} className="relative group aspect-square rounded-2xl bg-white/30 border border-white/50 overflow-hidden shadow-sm">
                       <img src={img.preview} alt={`upload-${idx}`} className="w-full h-full object-cover transition-transform group-hover:scale-110" onClick={() => setPreviewImage(img.preview)} />
-                      <span className="absolute bottom-1 left-1 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                      <span className="absolute bottom-1 left-1 rounded-md bg-slate-950/70 px-1.5 py-0.5 text-xs font-medium text-white">
                         {formatImageSize(img.sizeBytes)}
                       </span>
                       <button type="button" onClick={(e) => { e.stopPropagation(); removeNewImage(idx); }} className="absolute top-1.5 right-1.5 p-1.5 bg-red-500 text-white rounded-xl opacity-0 group-hover:opacity-100 transition-all shadow-lg scale-90 group-hover:scale-100">
@@ -359,29 +351,29 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                   ))}
 
                   {images.length + newImages.length < 4 && (
-                    <label className={`flex flex-col items-center justify-center aspect-square border-2 border-dashed border-white/60 rounded-2xl transition-all group ${isProcessingImages ? 'cursor-wait opacity-60' : 'hover:bg-white/60 hover:border-blue-400 cursor-pointer'}`}>
-                      <div className="p-3 bg-white/50 rounded-2xl text-slate-400 group-hover:text-blue-500 group-hover:scale-110 transition-all">
+                    <label className={`flex flex-col items-center justify-center aspect-square border-2 border-dashed border-slate-300 rounded-2xl transition-all group ${isProcessingImages ? 'cursor-wait opacity-60' : 'hover:bg-white/60 hover:border-blue-400 cursor-pointer'}`}>
+                      <div className="p-3 bg-white rounded-2xl text-slate-500 group-hover:text-blue-500 group-hover:scale-110 transition-all">
                         <UploadCloud size={28} />
                       </div>
-                      <span className="text-[10px] text-slate-500 font-bold mt-2 uppercase tracking-tighter">{isProcessingImages ? 'Compressing...' : 'Add Photo'}</span>
+                      <span className="text-xs text-slate-600 font-medium mt-2">{isProcessingImages ? 'กำลังย่อรูป…' : 'เพิ่มรูป'}</span>
                       <input type="file" multiple accept="image/*" className="hidden" onChange={handleImageChange} disabled={isProcessingImages} />
                     </label>
                   )}
                 </div>
-                <p className="text-[10px] text-slate-400 mt-4 text-center italic">
+                <p className="text-xs text-slate-500 mt-3 text-center">
                   ระบบย่อและแปลงเป็น WebP อัตโนมัติก่อนบันทึก • วางรูปได้ด้วย Ctrl + V
                 </p>
               </div>
             </div>
 
             {/* Custom Fields Area */}
-            <div className="pt-8 border-t border-white/30">
-              <div className="flex items-center justify-between mb-6 px-1">
-                <h3 className="text-[13px] font-black text-slate-600 uppercase tracking-wider">ข้อมูลเพิ่มเติมเฉพาะงาน</h3>
+            <div className="pt-6 border-t border-slate-200">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-slate-700">ข้อมูลเพิ่มเติมเฉพาะงาน</h3>
                 <button
                   type="button"
                   onClick={addCustomField}
-                  className="flex items-center gap-2 px-4 py-2 text-xs font-black text-blue-600 ios-glass-pill hover:bg-blue-500/10 transition-all"
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-700 rounded-xl hover:bg-blue-50 transition-all"
                 >
                   <Plus size={16} />
                   เพิ่มหัวข้อ
@@ -390,9 +382,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
 
               <div className="space-y-4">
                 {customFields.length === 0 ? (
-                  <div className="py-10 text-center border-2 border-dashed border-white/50 rounded-3xl bg-white/10">
-                    <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">No extra fields added</p>
-                  </div>
+                  <p className="rounded-xl border border-dashed border-slate-300 py-5 text-center text-sm text-slate-500">ยังไม่มีข้อมูลเพิ่มเติม</p>
                 ) : (
                   customFields.map((field, index) => (
                     <div key={index} className="flex items-center gap-3 p-3 bg-slate-50/50 rounded-2xl border border-slate-100 shadow-sm">
@@ -401,14 +391,14 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
                         placeholder="ชื่อหัวข้อ (เช่น เลขที่ PO)"
                         value={field.key}
                         onChange={e => updateCustomField(index, 'key', e.target.value)}
-                        className="w-1/3 px-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none font-bold text-slate-800 transition-all"
+                        className="w-1/3 px-4 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none font-bold text-slate-800 transition-all"
                       />
                         <input
                           type="text"
                           placeholder="รายละเอียดข้อมูล"
                           value={field.value}
                           onChange={e => updateCustomField(index, 'value', e.target.value)}
-                          className="flex-1 px-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none text-slate-600 transition-all"
+                          className="flex-1 px-4 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 outline-none text-slate-600 transition-all"
                         />
                       <button
                         type="button"
@@ -425,7 +415,7 @@ export const TaskModal = ({ task, onClose, onSave, closeOnOutsideClick = true })
           </form>
         </div>
 
-        <div className="px-8 py-5 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+        <div className="px-5 py-4 sm:px-8 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
           <button
             type="button"
             onClick={onClose}

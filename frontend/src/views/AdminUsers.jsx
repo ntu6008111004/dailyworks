@@ -1,21 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, Users } from 'lucide-react';
+import { Plus, Edit2, Trash2, UserCog, Users } from 'lucide-react';
 import { apiService } from '../services/api';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { LoadingModal } from '../components/LoadingModal';
 import { CustomSelect } from '../components/CustomSelect';
+import { PeopleFilter } from '../components/PeopleFilter';
+import { EMPTY_PEOPLE_FILTER, ROLE_LABELS, ROLE_STYLES, filterPeople } from '../utils/people';
 import { compressImage } from '../utils/compressImage';
 
 export const AdminUsers = () => {
-  const { user: currentUser, updateUserState, positions } = useAuth();
+  const { user: currentUser, updateUserState, positions, getPositionName } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loaderOperation, setLoaderOperation] = useState('loading');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+  const [filter, setFilter] = useState(EMPTY_PEOPLE_FILTER);
+  const shownUsers = filterPeople(users, filter);
 
   const [formData, setFormData] = useState({
     Username: '',
@@ -156,14 +160,14 @@ export const AdminUsers = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 flex flex-col h-full">
+    <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Users size={28} className="text-blue-600" />
+            <UserCog size={26} className="text-blue-600" />
             จัดการผู้ใช้งาน
           </h2>
-          <p className="text-slate-500">สำหรับผู้ดูแลระบบ (Admin) เท่านั้น</p>
+          <p className="text-slate-500">เพิ่ม แก้ไข หรือลบบัญชีพนักงาน (เฉพาะผู้ดูแลระบบ)</p>
         </div>
         <button
           onClick={() => handleOpenModal()}
@@ -174,53 +178,56 @@ export const AdminUsers = () => {
         </button>
       </div>
 
-      <div className="glass rounded-2xl overflow-hidden flex-1 flex flex-col">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="bg-slate-50/50 text-slate-500 border-b border-slate-200">
+      <PeopleFilter users={users} filter={filter} onChange={setFilter} />
+
+      <div className="table-card @container">
+        <p className="border-b border-slate-200 px-4 py-2.5 text-sm text-slate-600">แสดง <b className="font-semibold text-slate-900">{shownUsers.length}</b> จาก {users.length} บัญชี</p>
+        <div className="custom-scrollbar overflow-x-auto">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-6 py-4 font-semibold">พนักงาน</th>
-                <th className="px-6 py-4 font-semibold">ชื่อผู้ใช้ (Username)</th>
-                <th className="px-6 py-4 font-semibold">แผนก</th>
-                <th className="px-6 py-4 font-semibold">สิทธิ์</th>
-                <th className="px-6 py-4 font-semibold text-right">จัดการ</th>
+                <th>พนักงาน</th>
+                <th className="hidden @2xl:table-cell">ชื่อผู้ใช้</th>
+                <th className="hidden @2xl:table-cell">แผนก</th>
+                <th className="hidden @4xl:table-cell">ตำแหน่ง</th>
+                <th>ระดับ</th>
+                <th className="text-right">จัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {users.map(u => (
-                <tr key={u.ID} className="hover:bg-slate-50/50 transition-colors">
-                   <td className="px-6 py-4">
-                     <div className="flex items-center gap-3">
-                       <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs overflow-hidden">
-                         {u.ProfileImage && u.ProfileImage !== 'has_image' ? (
-                           <img src={u.ProfileImage} alt={u.Name} className="w-full h-full object-cover" />
-                         ) : (
-                           u.Name.charAt(0).toUpperCase()
-                         )}
-                       </div>
-                       <div className="font-medium text-slate-900">{u.Name}</div>
-                     </div>
-                   </td>
-                  <td className="px-6 py-4 text-slate-500">{u.Username}</td>
-                  <td className="px-6 py-4">{u.Department}</td>
-                  <td className="px-6 py-4">
-                    <span className={`px-2.5 py-1 text-xs font-semibold rounded-md ${
-                      u.Role === 'Admin' ? 'bg-red-100 text-red-700 border border-red-200' :
-                      u.Role === 'Head' ? 'bg-orange-100 text-orange-700 border border-orange-200' :
-                      'bg-blue-100 text-blue-700 border border-blue-200'
-                    }`}>
-                      {u.Role}
-                    </span>
+            <tbody>
+              {shownUsers.length === 0 && !loading && <tr><td colSpan="6" className="py-10 text-center text-slate-500">ไม่พบผู้ใช้ตามตัวกรอง</td></tr>}
+              {shownUsers.map(u => (
+                <tr key={u.ID}>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <span className="hidden h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-sm font-semibold text-blue-700 @lg:flex">
+                        {u.ProfileImage && u.ProfileImage !== 'has_image' ? (
+                          <img src={u.ProfileImage} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          (u.Name || u.Username || 'U').charAt(0).toUpperCase()
+                        )}
+                      </span>
+                      <div>
+                        <p className="font-semibold text-slate-900">{u.Name}</p>
+                        <p className="text-xs text-slate-500 @2xl:hidden">{[u.Username, u.Department].filter(Boolean).join(' · ')}</p>
+                      </div>
+                    </div>
                   </td>
-                  <td className="px-6 py-4 text-right space-x-2">
-                    <button onClick={() => handleOpenModal(u)} className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                      <Edit2 size={18} />
-                    </button>
-                    {u.Role !== 'Admin' && (
-                      <button onClick={() => setDeleteConfirmId(u.ID)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                        <Trash2 size={18} />
+                  <td className="hidden @2xl:table-cell">{u.Username}</td>
+                  <td className="hidden @2xl:table-cell">{u.Department}</td>
+                  <td className="hidden @4xl:table-cell">{getPositionName(u.Position) || <span className="text-slate-400">ไม่ระบุ</span>}</td>
+                  <td><span className={`inline-flex whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold ${ROLE_STYLES[u.Role] || ROLE_STYLES.Staff}`}>{ROLE_LABELS[u.Role] || u.Role}</span></td>
+                  <td>
+                    <div className="flex justify-end gap-0.5">
+                      <button type="button" onClick={() => handleOpenModal(u)} title="แก้ไข" aria-label={`แก้ไข ${u.Name}`} className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700">
+                        <Edit2 size={16} />
                       </button>
-                    )}
+                      {u.Role !== 'Admin' && (
+                        <button type="button" onClick={() => setDeleteConfirmId(u.ID)} title="ลบ" aria-label={`ลบ ${u.Name}`} className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600">
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -236,13 +243,13 @@ export const AdminUsers = () => {
           onClick={() => setIsModalOpen(false)}
         >
           <div 
-            className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            className="bg-white rounded-3xl flex max-h-[94dvh] w-full max-w-md flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
             onClick={e => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
               <h2 className="text-xl font-bold text-slate-900">{editingUser ? 'แก้ไขผู้ใช้' : 'เพิ่มผู้ใช้ใหม่'}</h2>
             </div>
-            <form onSubmit={handleSaveUser} className="p-6 space-y-4">
+            <form onSubmit={handleSaveUser} className="custom-scrollbar overflow-y-auto p-6 space-y-4">
               <div className="flex flex-col items-center mb-6">
                 <div className="relative group cursor-pointer" onClick={() => document.getElementById('avatar-upload').click()}>
                   <div className="w-24 h-24 rounded-full border-4 border-slate-100 overflow-hidden bg-slate-50 flex items-center justify-center shadow-inner">
@@ -267,16 +274,16 @@ export const AdminUsers = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">ชื่อ - นามสกุล / ชื่อเล่น <span className="text-red-500">*</span></label>
-                <input required type="text" value={formData.Name} onChange={e => setFormData({...formData, Name: e.target.value})} className="w-full px-4 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">ชื่อ - นามสกุล / ชื่อเล่น <span className="text-red-500">*</span></label>
+                <input required type="text" value={formData.Name} onChange={e => setFormData({...formData, Name: e.target.value})} className="w-full px-3 py-2 min-h-[42px] text-sm border border-slate-300 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 rounded-xl" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username) <span className="text-red-500">*</span></label>
-                <input required type="text" value={formData.Username} onChange={e => setFormData({...formData, Username: e.target.value})} className="w-full px-4 py-2 border rounded-xl" />
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">ชื่อผู้ใช้ (Username) <span className="text-red-500">*</span></label>
+                <input required type="text" value={formData.Username} onChange={e => setFormData({...formData, Username: e.target.value})} className="w-full px-3 py-2 min-h-[42px] text-sm border border-slate-300 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 rounded-xl" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน {editingUser && '(เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน)'} {!editingUser && <span className="text-red-500">*</span>}</label>
-                <input required={!editingUser} type="text" placeholder={editingUser ? "••••••••" : ""} value={formData.Password} onChange={e => setFormData({...formData, Password: e.target.value})} className="w-full px-4 py-2 border rounded-xl" />
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">รหัสผ่าน {editingUser && '(เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน)'} {!editingUser && <span className="text-red-500">*</span>}</label>
+                <input required={!editingUser} type="text" placeholder={editingUser ? "••••••••" : ""} value={formData.Password} onChange={e => setFormData({...formData, Password: e.target.value})} className="w-full px-3 py-2 min-h-[42px] text-sm border border-slate-300 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 rounded-xl" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -292,8 +299,8 @@ export const AdminUsers = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">แผนก <span className="text-red-500">*</span></label>
-                  <input required type="text" value={formData.Department} onChange={e => setFormData({...formData, Department: e.target.value})} className="w-full px-4 py-2 border rounded-xl" placeholder="เช่น IT, HR" />
+                  <label className="block text-sm font-semibold text-slate-700 mb-1.5">แผนก <span className="text-red-500">*</span></label>
+                  <input required type="text" value={formData.Department} onChange={e => setFormData({...formData, Department: e.target.value})} className="w-full px-3 py-2 min-h-[42px] text-sm border border-slate-300 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 rounded-xl" placeholder="เช่น IT, HR" />
                 </div>
               </div>
               <div>

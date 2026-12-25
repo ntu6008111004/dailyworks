@@ -1,6 +1,6 @@
 import React, { Suspense, useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, CheckSquare, CalendarDays, LogOut, Menu, X, Users, Database, ShieldCheck, NotebookTabs, ClipboardCheck, Bot, FolderOpen, Download, Bell } from 'lucide-react';
+import { LayoutDashboard, CheckSquare, CalendarDays, LogOut, Menu, X, Users, UserCog, Database, ShieldCheck, NotebookTabs, ClipboardCheck, Bot, FolderOpen, Download, Bell } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBriefingNotifications } from '../hooks/useBriefingNotifications';
 import { NotificationPermissionModal } from './NotificationPermissionModal';
@@ -45,9 +45,9 @@ export const Layout = () => {
   }
 
   if (user?.Role === 'Admin') {
-    navItems.push({ name: 'จัดการผู้ใช้งาน', path: '/admin/users', icon: <Users size={20} /> });
-    navItems.push({ name: 'Master Data', path: '/admin/masterdata', icon: <Database size={20} /> });
-    navItems.push({ name: 'Role Management', path: '/admin/roles', icon: <ShieldCheck size={20} /> });
+    navItems.push({ name: 'จัดการผู้ใช้งาน', path: '/admin/users', icon: <UserCog size={20} /> });
+    navItems.push({ name: 'ตำแหน่งงาน', path: '/admin/masterdata', icon: <Database size={20} /> });
+    navItems.push({ name: 'สิทธิ์การใช้งาน', path: '/admin/roles', icon: <ShieldCheck size={20} /> });
   }
 
   const [isInstalled] = useState(() => readEnvironment().standalone);
@@ -66,10 +66,10 @@ export const Layout = () => {
 
       {/* Sidebar */}
       <aside className={`app-sidebar fixed inset-y-0 left-0 z-50 w-64 glass flex flex-col border-r border-slate-200 transform transition-transform duration-300 md:relative md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="p-6 border-b border-slate-200/50 flex items-center justify-between">
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-blue-400 bg-clip-text text-transparent">
-            WorkLogs
-          </h1>
+        <div className="px-5 py-4 border-b border-slate-200/50 flex items-center justify-between">
+          <Link to="/" onClick={() => setIsMobileMenuOpen(false)} aria-label="WorkLogs ไปหน้าภาพรวม">
+            <img src="/brand/logo.svg" alt="WorkLogs" className="h-11 w-auto" />
+          </Link>
           <button 
             onClick={() => setIsMobileMenuOpen(false)}
             className="md:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-lg"
@@ -116,7 +116,7 @@ export const Layout = () => {
                 {user?.Name || user?.name || user?.Username || 'ผู้ใช้งาน'}
               </p>
               {(user?.Position || user?.position) && (
-                  <div className={`mt-1 inline-flex px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider ${getPositionColor(user?.Position || user?.position)}`}>
+                  <div className={`mt-1 inline-flex px-2 py-0.5 rounded-full text-xs font-medium uppercase tracking-wider ${getPositionColor(user?.Position || user?.position)}`}>
                     {getPositionName(user?.Position || user?.position)}
                   </div>
               )}
@@ -143,10 +143,11 @@ export const Layout = () => {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         {/* Mobile Header */}
-        <header className="glass md:hidden border-b border-slate-200 flex items-center justify-between p-4 z-10 sticky top-0">
-          <h1 className="text-xl font-bold text-blue-600">WorkLogs</h1>
+        <header className="glass md:hidden border-b border-slate-200 flex items-center justify-between px-4 py-2.5 z-10 sticky top-0">
+          <img src="/brand/logo.svg" alt="WorkLogs" className="h-9 w-auto" />
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="เปิดเมนู"
             className="p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
           >
             <Menu size={24} />

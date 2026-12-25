@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { PieChart, Pie, Tooltip, ResponsiveContainer, Cell, Legend } from 'recharts';
-import { AlertCircle, Activity, Award, CheckCircle2, Clock, AlertTriangle, PlayCircle, ClipboardList, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Activity, Award, ChevronRight } from 'lucide-react';
 import { apiService } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { LoadingModal } from '../components/LoadingModal';
 import { StatusTasksModal } from '../components/StatusTasksModal';
 import { CustomSelect } from '../components/CustomSelect';
 import { CustomDatePicker } from '../components/CustomDatePicker';
+import { FilterBar, FilterField } from '../components/FilterBar';
+import { MonthlyTrend, StatusBreakdown, WorkloadByPerson } from '../components/StatusCharts';
 import { formatBriefingPoints } from '../utils/briefingScore';
 import { getBangkokMonthRange } from '../utils/briefingPointLedger';
 import { computeMemberScore } from '../utils/briefingMemberScore';
+import { groupByMonth, groupOpenByPerson, summarizeStatuses, tasksWithStatus } from '../utils/dashboardStats';
 
 function dashboardFilterStorageKey(userId) {
   return `worklogs_dashboard_filters:${encodeURIComponent(String(userId || 'anonymous'))}`;
@@ -43,8 +45,6 @@ export const Dashboard = () => {
   const [endDate, setEndDate] = useState('');
   const [selectedStatus, setSelectedStatus] = useState(null);
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
-  const statusChartRef = useRef(null);
-  const [statusChartSize, setStatusChartSize] = useState({ width: 0, height: 0 });
 
   const userRole = user?.Role || user?.role;
   const userName = user?.Name || user?.name;
@@ -81,21 +81,7 @@ export const Dashboard = () => {
     } catch { /* storage may be unavailable */ }
   }, [userId, savedFiltersUserId, filterDepartment, filterUser, filterYear, startDate, endDate]);
 
-  useEffect(() => {
-    const element = statusChartRef.current;
-    if (!element || typeof ResizeObserver === 'undefined') return undefined;
-
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) {
-        setStatusChartSize({ width: Math.floor(width), height: Math.floor(height) });
-      }
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-// The personal net score uses the same rulebook and month window as the
+  // The personal net score uses the same rulebook and month window as the
   // team overview, so both pages report the same number for this user.
   useEffect(() => {
     if (!userId) return undefined;
@@ -113,7 +99,7 @@ export const Dashboard = () => {
     return () => { mounted = false; };
   }, [userId]);
 
-    useEffect(() => {
+  useEffect(() => {
     let isMounted = true;
     
     const fetchData = async () => {
@@ -190,257 +176,138 @@ export const Dashboard = () => {
     });
   }, [tasks, canSeeAll, userRole, userName, userDept, filterUser, filterDepartment, filterYear, startDate, endDate]);
 
-  const { doneTasks, statusChartData } = useMemo(() => {
-    const done = filteredTasks.filter(t => t.Status === 'เสร็จสิ้น');
-    
-    // Group by status for the chart
-    const statusCounts = filteredTasks.reduce((acc, task) => {
-      const status = task.Status || 'ไม่ระบุ';
-      acc[status] = (acc[status] || 0) + 1;
-      return acc;
-    }, {});
+  const summary = useMemo(() => summarizeStatuses(filteredTasks), [filteredTasks]);
+  const months = useMemo(() => groupByMonth(filteredTasks), [filteredTasks]);
+  const workload = useMemo(() => groupOpenByPerson(filteredTasks), [filteredTasks]);
 
-    const statusData = [
-      { name: 'ยังไม่เริ่ม', value: statusCounts['ยังไม่เริ่ม'] || 0, color: '#94a3b8' },
-      { name: 'กำลังทำ', value: statusCounts['กำลังทำ'] || 0, color: '#3b82f6' },
-      { name: 'รอตรวจ', value: statusCounts['รอตรวจ'] || 0, color: '#c084fc' },
-      { name: 'เสร็จสิ้น', value: statusCounts['เสร็จสิ้น'] || 0, color: '#22c55e' }
-    ].filter(s => s.value > 0);
+  const canPickPerson = canSeeAll || userRole === 'Head';
+  // One person's chart would be a single bar; their split is already above.
+  const showWorkload = canPickPerson && filterUser === 'All';
+  const activeFilters = [filterYear !== 'All', Boolean(startDate), Boolean(endDate), canSeeAll && filterDepartment !== 'All', canPickPerson && filterUser !== 'All'].filter(Boolean).length;
 
-    return { doneTasks: done, statusChartData: statusData };
-  }, [filteredTasks]);
+  const clearFilters = () => {
+    setFilterYear('All');
+    setStartDate('');
+    setEndDate('');
+    setFilterDepartment('All');
+    setFilterUser('All');
+  };
+
+  const openStatus = (status) => { setSelectedStatus(status); setIsStatusModalOpen(true); };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto max-w-7xl space-y-5">
       <LoadingModal isOpen={loading} operation="loading" message="ข้อมูลแผงควบคุม" />
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">แผงควบคุม</h2>
-          <p className="text-slate-500">ยินดีต้อนรับกลับมา, {user?.Name || user?.name || 'User'}</p>
-        </div>
-        
-        <div className="flex flex-col gap-3 bg-white/50 p-3 rounded-xl border border-slate-200/60">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-medium text-slate-500 hidden sm:block">ปี:</span>
+      <div>
+        <h2 className="text-2xl font-bold text-slate-900">แผงควบคุม</h2>
+        <p className="text-slate-500">ยินดีต้อนรับกลับมา, {user?.Name || user?.name || 'User'}</p>
+      </div>
+
+      <FilterBar activeCount={activeFilters} onClear={clearFilters}>
+        <FilterField label="ปี">
+          <CustomSelect
+            ariaLabel="ปี"
+            value={filterYear}
+            neutralValue="All"
+            menuMinWidth={120}
+            onChange={(val) => {
+              setFilterYear(val);
+              setStartDate('');
+              setEndDate('');
+            }}
+            options={[{ label: 'ทุกปี', value: 'All' }, ...uniqueYears.map(y => ({ label: String(y), value: String(y) }))]}
+          />
+        </FilterField>
+        <FilterField label="ตั้งแต่วันที่">
+          <CustomDatePicker filter ariaLabel="ตั้งแต่วันที่" selectedDate={startDate} onChange={(date) => { setStartDate(date); setFilterYear('All'); }} />
+        </FilterField>
+        <FilterField label="ถึงวันที่">
+          <CustomDatePicker filter ariaLabel="ถึงวันที่" selectedDate={endDate} onChange={(date) => { setEndDate(date); setFilterYear('All'); }} popperPlacement="bottom-end" />
+        </FilterField>
+        {canSeeAll && (
+          <FilterField label="แผนก">
             <CustomSelect
-              value={filterYear}
-              onChange={(val) => {
-                setFilterYear(val);
-                setStartDate('');
-                setEndDate('');
-              }}
-              options={['All', ...uniqueYears].map(y => ({ label: y === 'All' ? 'ทุกปี' : y, value: y }))}
-              className="w-full sm:w-28"
+              ariaLabel="แผนก"
+              value={filterDepartment}
+              neutralValue="All"
+              onChange={(val) => { setFilterDepartment(val); setFilterUser('All'); }}
+              options={[{ label: 'ทุกแผนก', value: 'All' }, ...uniqueDepartments]}
             />
-            <div className="w-px h-6 bg-slate-300 mx-1 hidden sm:block"></div>
-            <span className="text-sm font-medium text-slate-500 hidden sm:block">ตั้งแต่วันที่:</span>
-            <CustomDatePicker 
-              selectedDate={startDate}
-              onChange={(date) => { setStartDate(date); setFilterYear('All'); }}
-              className="sm:w-36"
+          </FilterField>
+        )}
+        {canPickPerson && (
+          <FilterField label="พนักงาน">
+            <CustomSelect
+              ariaLabel="พนักงาน"
+              value={filterUser}
+              neutralValue="All"
+              onChange={setFilterUser}
+              options={[{ label: 'ทุกคน', value: 'All' }, ...uniqueUsers]}
+              menuMinWidth={240}
             />
-            <span className="text-sm font-medium text-slate-500 hidden sm:block">ถึง:</span>
-            <CustomDatePicker 
-              selectedDate={endDate}
-              onChange={(date) => { setEndDate(date); setFilterYear('All'); }}
-              className="sm:w-36"
-            />
-            
-            {(canSeeAll || userRole === 'Head') && canSeeAll && (
-              <>
-                <div className="w-px h-6 bg-slate-300 mx-1 hidden sm:block"></div>
-                <span className="text-sm font-medium text-slate-500 hidden sm:block">ตัวกรองแผนก:</span>
-                <CustomSelect
-                  value={filterDepartment}
-                  onChange={(val) => { setFilterDepartment(val); setFilterUser('All'); }}
-                  options={['All', ...uniqueDepartments].map(d => ({ label: d === 'All' ? 'ทุกแผนก' : d, value: d }))}
-                  className="w-36"
-                />
-              </>
-            )}
-          </div>
-          
-          <div className="flex items-center gap-2 flex-wrap">
-            {(canSeeAll || userRole === 'Head') && (
-              <>
-                <span className="text-sm font-medium text-slate-500 hidden sm:block">ตัวกรองพนักงาน:</span>
-                <CustomSelect
-                  value={filterUser}
-                  onChange={(val) => setFilterUser(val)}
-                  options={['All', ...uniqueUsers].map(u => ({ label: u === 'All' ? 'พนง.ทั้งหมด' : u, value: u }))}
-                  className="w-40"
-                />
-              </>
-            )}
+          </FilterField>
+        )}
+      </FilterBar>
 
-            {(filterYear !== 'All' || startDate || endDate || filterDepartment !== 'All' || filterUser !== 'All') && (
-              <button
-                onClick={() => {
-                  setFilterYear('All');
-                  setStartDate('');
-                  setEndDate('');
-                  setFilterDepartment('All');
-                  setFilterUser('All');
-                }}
-                className="flex items-center gap-1 px-3 py-2 ml-1 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors border border-red-100"
-                title="ล้างตัวกรอง"
-              >
-                <X size={14} />
-                <span className="hidden sm:inline">ล้างตัวกรองทั้งหมด</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass p-6 rounded-2xl flex items-center gap-4 border-l-4 border-indigo-400 border-y border-r border-transparent">
-          <div className="p-3 bg-indigo-100 text-indigo-600 rounded-xl">
-            <Award size={24} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-slate-500">คะแนนสุทธิของฉัน (เดือนนี้)</p>
-            <p className="text-2xl font-bold text-indigo-700">{myScore ? formatBriefingPoints(myScore.netPoints) : '—'}</p>
-            {myScore && myScore.deductionSummary.netDeduction > 0 && <p className="text-[11px] font-semibold text-rose-500">ได้ {formatBriefingPoints(myScore.totalPoints)} · ถูกหักสุทธิ {formatBriefingPoints(myScore.deductionSummary.netDeduction)}</p>}
-          </div>
-        </div>
-
-        <div 
-          onClick={() => { setSelectedStatus('ทั้งหมด'); setIsStatusModalOpen(true); }}
-          className="glass p-6 rounded-2xl flex items-center gap-4 cursor-pointer hover:shadow-md transition-all border border-transparent hover:border-blue-200"
-        >
-          <div className="p-3 bg-blue-100 text-blue-600 rounded-xl">
-            <Activity size={24} />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-slate-500">งานทั้งหมด</p>
-            <p className="text-2xl font-bold text-slate-900">{filteredTasks.length}</p>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => { setSelectedStatus('ยังไม่เริ่ม'); setIsStatusModalOpen(true); }}
-          className="glass p-6 rounded-2xl flex items-center gap-4 border-l-4 border-slate-400 cursor-pointer hover:shadow-md transition-all border-y border-r border-transparent hover:border-slate-200"
-        >
-          <div className="p-3 bg-slate-100 text-slate-600 rounded-xl">
-            <PlayCircle size={24} />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-slate-500">ยังไม่เริ่ม</p>
-            <p className="text-2xl font-bold text-slate-900">
-              {filteredTasks.filter(t => t.Status === 'ยังไม่เริ่ม').length}
-            </p>
-          </div>
-        </div>
-
-        <div 
-          onClick={() => { setSelectedStatus('กำลังทำ'); setIsStatusModalOpen(true); }}
-          className="glass p-6 rounded-2xl flex items-center gap-4 border-l-4 border-blue-400 cursor-pointer hover:shadow-md transition-all border-y border-r border-transparent hover:border-blue-200"
-        >
-          <div className="p-3 bg-blue-100 text-blue-600 rounded-xl">
-            <Clock size={24} />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-slate-500">กำลังทำ</p>
-            <p className="text-2xl font-bold text-blue-600">
-              {filteredTasks.filter(t => t.Status === 'กำลังทำ').length}
-            </p>
-          </div>
-        </div>
-
-
-        <div 
-          onClick={() => { setSelectedStatus('รอตรวจ'); setIsStatusModalOpen(true); }}
-          className="glass p-6 rounded-2xl flex items-center gap-4 border-l-4 border-purple-400 cursor-pointer hover:shadow-md transition-all border-y border-r border-transparent hover:border-purple-200"
-        >
-          <div className="p-3 bg-purple-100 text-purple-600 rounded-xl">
-            <ClipboardList size={24} />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-slate-500">รอตรวจ</p>
-            <p className="text-2xl font-bold text-purple-600">
-              {filteredTasks.filter(t => t.Status === 'รอตรวจ').length}
-            </p>
-          </div>
-        </div>
-        
-        <div 
-          onClick={() => { setSelectedStatus('เสร็จสิ้น'); setIsStatusModalOpen(true); }}
-          className="glass p-6 rounded-2xl flex items-center gap-4 border-l-4 border-green-500 cursor-pointer hover:shadow-md transition-all border-y border-r border-transparent hover:border-green-200"
-        >
-          <div className="p-3 bg-green-100 text-green-600 rounded-xl">
-            <CheckCircle2 size={24} />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-slate-500">เสร็จสิ้น</p>
-            <div className="flex items-baseline gap-2">
-              <p className="text-2xl font-bold text-slate-900">{doneTasks.length}</p>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <section className="panel p-5">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="text-base font-semibold text-slate-800">สถานะงานทั้งหมด</h3>
+              <p className="mt-1 text-4xl font-bold text-slate-900">
+                {summary.total.toLocaleString()} <span className="text-base font-normal text-slate-500">งาน{summary.total > 0 && ` · เสร็จแล้ว ${summary.donePercent}%`}</span>
+              </p>
             </div>
+            <button type="button" onClick={() => openStatus('ทั้งหมด')} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50">
+              ดูรายการทั้งหมด <ChevronRight size={16} />
+            </button>
           </div>
-        </div>
-      </div>
+          <StatusBreakdown summary={summary} onSelect={openStatus} />
+        </section>
 
-      {/* Chart Section */}
-      <div className="glass p-6 rounded-3xl border border-slate-200/60 shadow-sm animate-in fade-in zoom-in-95 duration-500">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-xl font-bold text-slate-800">สัดส่วนงานแยกตามสถานะ</h3>
-            <p className="text-sm text-slate-500">แสดงปริมาณงานทั้งหมดแยกตามสถานะการดำเนินงานปัจจุบัน</p>
-          </div>
-        </div>
-        
-        <div ref={statusChartRef} className="h-[400px] min-h-[320px] w-full min-w-0">
-          {statusChartData && statusChartData.length > 0 ? (
-            statusChartSize.width > 0 && statusChartSize.height > 0 ? (
-              <ResponsiveContainer width={statusChartSize.width} height={statusChartSize.height}>
-              <PieChart>
-                <Pie
-                  data={statusChartData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={140}
-                  innerRadius={90}
-                  paddingAngle={8}
-                  label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
-                >
-                  {statusChartData.map((entry, index) => (
-                    <Cell key={`status-cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', padding: '12px' }}
-                />
-                <Legend layout="horizontal" verticalAlign="bottom" align="center" iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
-              </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex items-center justify-center text-sm text-slate-400">
-                กำลังเตรียมกราฟ...
-              </div>
-            )
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400">
-              <Activity size={48} className="mb-4 opacity-20" />
-              <p className="text-lg">ไม่มีข้อมูลสำหรับแสดงกราฟสรุปสถานะ</p>
-            </div>
+        <section className="panel flex flex-col p-5">
+          <h3 className="flex items-center gap-2 text-base font-semibold text-slate-800"><Award size={18} className="text-indigo-600" />คะแนนของฉันเดือนนี้</h3>
+          <p className="mt-1 text-4xl font-bold text-indigo-700">{myScore ? formatBriefingPoints(myScore.netPoints) : '—'}</p>
+          <p className="text-sm text-slate-500">คะแนนสุทธิจากงานบรีฟ</p>
+          {myScore && (
+            <dl className="mt-auto space-y-1 pt-4 text-sm">
+              <div className="flex justify-between"><dt className="text-slate-500">ได้มา</dt><dd className="font-semibold text-slate-900">{formatBriefingPoints(myScore.totalPoints)}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-500">ถูกหัก</dt><dd className={`font-semibold ${myScore.deductionSummary.netDeduction > 0 ? 'text-red-600' : 'text-slate-900'}`}>{myScore.deductionSummary.netDeduction > 0 ? '−' : ''}{formatBriefingPoints(myScore.deductionSummary.netDeduction)}</dd></div>
+            </dl>
           )}
-        </div>
+        </section>
       </div>
 
-      <StatusTasksModal 
+      <div className={`grid gap-5 ${showWorkload ? 'xl:grid-cols-2' : ''}`}>
+        <section className="panel min-w-0 p-5">
+          <h3 className="text-base font-semibold text-slate-800">จำนวนงานรายเดือน</h3>
+          <p className="mb-4 text-sm text-slate-500">นับตามวันที่เริ่มงาน แสดงไม่เกิน 12 เดือนล่าสุดที่มีงาน</p>
+          {months.length > 0 ? <MonthlyTrend months={months} /> : <EmptyChart />}
+        </section>
+        {showWorkload && (
+          <section className="panel min-w-0 p-5">
+            <h3 className="text-base font-semibold text-slate-800">งานที่ยังไม่เสร็จ แยกตามคน</h3>
+            <p className="mb-4 text-sm text-slate-500">เรียงจากมากไปน้อย กดที่ชื่อเพื่อดูเฉพาะคนนั้น</p>
+            {workload.length > 0 ? <WorkloadByPerson people={workload} onSelect={setFilterUser} /> : <EmptyChart text="ไม่มีงานค้าง" />}
+          </section>
+        )}
+      </div>
+
+      <StatusTasksModal
         key={selectedStatus || 'none'}
         isOpen={isStatusModalOpen}
         onClose={() => setIsStatusModalOpen(false)}
         status={selectedStatus}
         userRole={userRole}
-        tasks={
-          selectedStatus === 'ทั้งหมด' ? filteredTasks :
-          selectedStatus === 'เสร็จสิ้น' ? doneTasks :
-          filteredTasks.filter(t => t.Status === selectedStatus)
-        }
+        tasks={selectedStatus === 'ทั้งหมด' ? filteredTasks : tasksWithStatus(filteredTasks, selectedStatus)}
       />
     </div>
   );
 };
+
+const EmptyChart = ({ text = 'ไม่มีงานตามตัวกรองที่เลือก' }) => (
+  <div className="flex h-40 flex-col items-center justify-center text-slate-500">
+    <Activity size={32} className="mb-2 text-slate-300" />
+    <p className="text-sm">{text}</p>
+  </div>
+);

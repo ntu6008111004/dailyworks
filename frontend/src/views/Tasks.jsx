@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, Calendar, LayoutList, PieChart, X, ChevronLeft, ChevronRight, RefreshCw, CheckCircle2, ChevronDown, Settings, List, LayoutGrid, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Edit2, Trash2, Calendar, LayoutList, PieChart, X, RefreshCw, CheckCircle2, Settings, List, LayoutGrid, ArrowUp, ArrowDown, Image as ImageIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import { th } from 'date-fns/locale';
@@ -11,80 +11,41 @@ import { DailySummaryModal } from '../components/DailySummaryModal';
 import { MonthlySummaryModal } from '../components/MonthlySummaryModal';
 import { CustomSelect } from '../components/CustomSelect';
 import { CustomDatePicker } from '../components/CustomDatePicker';
+import { FilterBar, FilterField } from '../components/FilterBar';
+import { Pagination } from '../components/Pagination';
+import { StatusSelect } from '../components/StatusSelect';
 import { TaskModal } from '../components/TaskModal';
+import { TASK_STATUS_FLOW, statusOptions } from '../utils/statusStyles';
 
 const ITEMS_PER_PAGE = 10;
+// 'ล่าช้า' is still offered on a task itself, as before, but not as a filter.
+const CHANGEABLE_STATUSES = [...TASK_STATUS_FLOW, 'ล่าช้า'];
 
-// ─── Pagination Bar ───────────────────────────────────────────────────────────
-const Pagination = ({ currentPage, totalPages, totalCount, pageSize, onPageChange, onPrefetchPage }) => {
-  if (totalPages <= 1) return null;
+const formatDueDate = (task) => (task.DueDate ? format(new Date(task.DueDate), 'd MMM yyyy', { locale: th }) : 'ไม่มีกำหนดส่ง');
 
-  const startItem = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const endItem = Math.min(currentPage * pageSize, totalCount);
+const getExtraFields = (task) => Object.entries(task.CustomFields || {}).filter(([key]) => key !== 'Images' && key !== 'Project');
 
-  // Build page number array with ellipsis
-  const pages = [];
-  if (totalPages <= 7) {
-    for (let i = 1; i <= totalPages; i++) pages.push(i);
-  } else {
-    pages.push(1);
-    if (currentPage > 3) pages.push('...');
-    for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
-      pages.push(i);
-    }
-    if (currentPage < totalPages - 2) pages.push('...');
-    pages.push(totalPages);
-  }
-
-  return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
-      <p className="text-sm text-slate-500">
-        แสดง <span className="font-semibold text-slate-700">{startItem}–{endItem}</span>{' '}
-        จากทั้งหมด <span className="font-semibold text-slate-700">{totalCount}</span> รายการ
-      </p>
-
-      <div className="flex items-center gap-1">
-        {/* Prev */}
-        <button
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={currentPage <= 1}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          aria-label="หน้าก่อนหน้า"
-        >
-          <ChevronLeft size={18} />
-        </button>
-
-        {pages.map((p, idx) =>
-          p === '...' ? (
-            <span key={`ellipsis-${idx}`} className="px-2 text-slate-400 select-none">…</span>
-          ) : (
-            <button
-              key={p}
-              onClick={() => onPageChange(p)}
-              className={`min-w-[2rem] h-8 px-2 rounded-lg text-sm font-medium transition-colors ${p === currentPage
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-100'
-                }`}
-            >
-              {p}
-            </button>
-          )
-        )}
-
-        {/* Next */}
-        <button
-          onClick={() => onPageChange(currentPage + 1)}
-          onMouseEnter={() => onPrefetchPage && onPrefetchPage(currentPage + 1)}
-          disabled={currentPage >= totalPages}
-          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          aria-label="หน้าถัดไป"
-        >
-          <ChevronRight size={18} />
-        </button>
-      </div>
-    </div>
-  );
+const SYNC_LABELS = {
+  pending: { text: 'กำลังบันทึก…', className: 'text-blue-700', icon: <RefreshCw size={13} className="animate-spin" /> },
+  syncing: { text: 'กำลังบันทึก…', className: 'text-slate-500', icon: <RefreshCw size={13} className="animate-spin" /> },
+  success: { text: 'บันทึกแล้ว', className: 'text-green-700', icon: <CheckCircle2 size={13} /> },
 };
+
+const SyncLabel = ({ state }) => {
+  const sync = SYNC_LABELS[state];
+  return sync ? <span className={`inline-flex items-center gap-1 whitespace-nowrap text-xs ${sync.className}`}>{sync.icon}{sync.text}</span> : null;
+};
+
+const RowActions = ({ onEdit, onDelete }) => (
+  <div className="flex shrink-0 justify-end gap-0.5">
+    <button type="button" onClick={(event) => { event.stopPropagation(); onEdit(); }} title="แก้ไข" aria-label="แก้ไขงาน" className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700">
+      <Edit2 size={16} />
+    </button>
+    <button type="button" onClick={(event) => { event.stopPropagation(); onDelete(); }} title="ลบ" aria-label="ลบงาน" className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600">
+      <Trash2 size={16} />
+    </button>
+  </div>
+);
 
 // ─── Main Tasks View ──────────────────────────────────────────────────────────
 export const Tasks = () => {
@@ -97,7 +58,7 @@ export const Tasks = () => {
     return {
       defaultView: 'list', // 'list' | 'table'
       showCardDetail: true,
-      showTableDetail: false,
+      showTableDetail: true,
     };
   });
   const [viewMode, setViewMode] = useState(uiSettings.defaultView);
@@ -115,7 +76,6 @@ export const Tasks = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [allUsers, setAllUsers] = useState([]);
-  const [openStatusId, setOpenStatusId] = useState(null);
 
   // Filters
   const [filterStatus, setFilterStatus] = useState('All');
@@ -190,8 +150,22 @@ export const Tasks = () => {
     value: id
   }));
 
-  const hasActiveFilter = searchQuery || localStartDate || localEndDate ||
-    filterDepartment !== 'All' || filterUser !== 'All' || filterStatus !== 'All';
+  const activeFilterCount = [localStartDate, localEndDate, filterDepartment !== 'All', filterUser !== 'All', filterStatus !== 'All'].filter(Boolean).length;
+
+  const clearFilters = () => {
+    setLocalSearch('');
+    setSearchQuery('');
+    if (viewMode === 'table') {
+      setLocalStartDate(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
+      setLocalEndDate(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
+    } else {
+      setLocalStartDate('');
+      setLocalEndDate('');
+    }
+    setFilterDepartment('All');
+    setFilterUser('All');
+    setFilterStatus('All');
+  };
 
   // ─── Fetch helpers ───────────────────────────────────────────────────────────
   const buildFilters = useCallback(() => ({
@@ -406,15 +380,6 @@ export const Tasks = () => {
     }
   };
 
-  // ─── Status colors ───────────────────────────────────────────────────────────
-  const statusColors = {
-    'ยังไม่เริ่ม': 'bg-slate-100 text-slate-800 border border-slate-300',
-    'กำลังทำ': 'bg-blue-100 text-blue-800 border-2 border-blue-400',
-    'รอตรวจ': 'bg-purple-100 text-purple-800 border-2 border-purple-400',
-    'เสร็จสิ้น': 'bg-green-100 text-green-800 border-2 border-green-500 shadow-sm font-bold',
-    'ล่าช้า': 'bg-red-100 text-red-800 border-2 border-red-500 shadow-sm font-bold',
-  };
-
   const handleStatusChange = async (task, newStatus) => {
     const oldStatus = task.Status;
     const taskId = task.ID;
@@ -442,58 +407,9 @@ export const Tasks = () => {
     }
   };
 
-  const StatusDropdown = ({ task, currentStatus, isOpen, onToggle }) => {
-    const dropdownRef = React.useRef(null);
-
-    useEffect(() => {
-      const handleClickOutside = (event) => {
-        if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-          if (isOpen) onToggle(null);
-        }
-      };
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isOpen, onToggle]);
-
-    return (
-      <div className="relative" ref={dropdownRef}>
-        <button
-          onClick={(e) => { e.stopPropagation(); onToggle(isOpen ? null : task.ID); }}
-          className={`px-2.5 py-0.5 text-xs font-semibold rounded-full flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity border-2 shadow-sm ${statusColors[currentStatus] || statusColors['ยังไม่เริ่ม']}`}
-        >
-          <span>{currentStatus}</span>
-          <ChevronDown size={12} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-        </button>
-        
-        {isOpen && (
-          <div 
-            className="absolute right-0 top-full mt-1 w-36 bg-white rounded-xl shadow-2xl border border-slate-200 p-1 py-1.5 z-[200]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {Object.entries(statusColors).map(([status, color]) => (
-              <button
-                key={status}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggle(null);
-                  if (status !== currentStatus) handleStatusChange(task, status);
-                }}
-                className="w-full text-left px-2 py-1.5 text-[11px] font-medium rounded-lg hover:bg-slate-50 transition-colors mb-0.5 last:mb-0 flex items-center gap-1.5"
-              >
-                <div className={`w-2 h-2 rounded-full ${color.split(' ')[0]}`}></div>
-                {status}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-
   // ─── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-5">
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -501,19 +417,19 @@ export const Tasks = () => {
           <h2 className="text-2xl font-bold text-slate-900">จัดการงาน</h2>
           <p className="text-slate-500">จัดการข้อมูลบันทึกงานประจำวันของคุณ</p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-2">
           {/* View Toggles & Settings */}
           <div className="bg-white p-1 rounded-xl shadow-sm border border-slate-200 flex items-center">
             <button 
               onClick={() => setViewMode('list')}
-              className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:text-slate-800'}`}
               title="มุมมองการ์ด"
             >
               <LayoutGrid size={20} />
             </button>
             <button 
               onClick={() => setViewMode('table')}
-              className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:text-slate-800'}`}
               title="มุมมองตาราง"
             >
               <List size={20} />
@@ -521,7 +437,7 @@ export const Tasks = () => {
             <div className="w-[1px] h-6 bg-slate-200 mx-1"></div>
             <button 
               onClick={() => setIsSettingsModalOpen(true)}
-              className="p-2 rounded-lg transition-all text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+              className="p-2 rounded-lg transition-all text-slate-500 hover:text-blue-600 hover:bg-blue-50"
               title="ตั้งค่าการแสดงผล"
             >
               <Settings size={20} />
@@ -534,7 +450,7 @@ export const Tasks = () => {
             className="flex items-center gap-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-medium transition-all shadow-sm focus:ring-4 focus:ring-indigo-100"
           >
             <Calendar size={20} />
-            <span className="hidden sm:inline">สรุปงานวันนี้</span>
+            <span>สรุปวันนี้</span>
           </button>
           )}
           {userPerms.showMonthlySummary && (
@@ -543,7 +459,7 @@ export const Tasks = () => {
             className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl font-medium transition-all shadow-sm focus:ring-4 focus:ring-sky-100"
           >
             <PieChart size={20} />
-            <span className="hidden sm:inline">สรุปรายเดือน</span>
+            <span>สรุปรายเดือน</span>
           </button>
           )}
           <button
@@ -556,205 +472,113 @@ export const Tasks = () => {
         </div>
       </div>
 
-      {/* Filter Bar */}
-      <div className="ios-filter-glass px-6 py-3.5 rounded-2xl flex flex-col lg:flex-row gap-3 items-center relative z-20">
-        <div className="flex-1 w-full relative group">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" size={18} />
-          <input
-            type="text"
-            placeholder="ค้นหางาน หรือชื่อโปรเจค..."
-            value={localSearch}
-            onChange={(e) => setLocalSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 transition-all font-semibold text-sm text-slate-900"
-          />
-        </div>
-
-        <div className="w-full lg:w-auto flex flex-col sm:flex-row gap-3 items-center">
-          <div className="flex items-center gap-2 w-full lg:w-[370px]">
-            <CustomDatePicker selectedDate={localStartDate} onChange={(date) => setLocalStartDate(date)} borderDashed placeholder="ตั้งแต่" />
-            <CustomDatePicker selectedDate={localEndDate} onChange={(date) => setLocalEndDate(date)} borderDashed placeholder="ถึง" />
-          </div>
-
-          {canSeeAll && (
-            <div className="flex items-center gap-2 text-black w-full lg:w-auto">
-              {canSeeAll && (
-                <CustomSelect
-                  value={filterDepartment}
-                  borderDashed
-                  onChange={(val) => { setFilterDepartment(val); setFilterUser('All'); }}
-                  options={['All', ...uniqueDepartments].map(d => ({ label: d === 'All' ? 'ทุกแผนก' : d, value: d }))}
-                  className="w-full lg:w-32"
-                />
-              )}
-              <CustomSelect
-                value={filterUser}
-                borderDashed
-                onChange={(val) => setFilterUser(val)}
-                options={[{ label: 'พนง.ทั้งหมด', value: 'All' }, ...uniqueUserOptions]}
-                className="w-full lg:w-40"
-              />
-            </div>
-          )}
-
+      <FilterBar
+        search={localSearch}
+        onSearch={setLocalSearch}
+        searchPlaceholder="ค้นหางาน หรือชื่อโปรเจค..."
+        activeCount={activeFilterCount}
+        onClear={clearFilters}
+      >
+        <FilterField label="ตั้งแต่วันที่">
+          <CustomDatePicker filter ariaLabel="ตั้งแต่วันที่" selectedDate={localStartDate} onChange={setLocalStartDate} />
+        </FilterField>
+        <FilterField label="ถึงวันที่">
+          <CustomDatePicker filter ariaLabel="ถึงวันที่" selectedDate={localEndDate} onChange={setLocalEndDate} popperPlacement="bottom-end" />
+        </FilterField>
+        {canSeeAll && (
+          <FilterField label="แผนก">
+            <CustomSelect
+              ariaLabel="แผนก"
+              value={filterDepartment}
+              neutralValue="All"
+              onChange={(val) => { setFilterDepartment(val); setFilterUser('All'); }}
+              options={[{ label: 'ทุกแผนก', value: 'All' }, ...uniqueDepartments]}
+            />
+          </FilterField>
+        )}
+        {canSeeAll && (
+          <FilterField label="พนักงาน">
+            <CustomSelect
+              ariaLabel="พนักงาน"
+              value={filterUser}
+              neutralValue="All"
+              onChange={setFilterUser}
+              options={[{ label: 'ทุกคน', value: 'All' }, ...uniqueUserOptions]}
+              menuMinWidth={240}
+            />
+          </FilterField>
+        )}
+        <FilterField label="สถานะ">
           <CustomSelect
+            ariaLabel="สถานะ"
             value={filterStatus}
-            borderDashed
-            onChange={(val) => setFilterStatus(val)}
-            options={['All', ...Object.keys(statusColors).filter(s => s !== 'ล่าช้า' && s !== 'เกินกำหนด' && s !== 'รอแก้ไข')].map(s => ({ label: s === 'All' ? 'งานทั้งหมด' : s, value: s }))}
-            className="w-full lg:w-44"
+            neutralValue="All"
+            onChange={setFilterStatus}
+            options={[{ label: 'ทุกสถานะ', value: 'All' }, ...statusOptions(TASK_STATUS_FLOW)]}
           />
-
-          <div className="flex items-center bg-white border border-slate-300 rounded-xl overflow-hidden shrink-0 h-[42px]">
-            <button
-              onClick={() => {
-                if (sortBy === 'DueDate') {
-                  setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC');
-                } else {
-                  setSortBy('DueDate');
-                  setSortOrder('DESC');
-                }
-              }}
-              className={`flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition-colors h-full ${sortBy === 'DueDate' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-50'}`}
-              title="เรียงตามวันกำหนดส่ง"
-            >
-              {sortBy === 'DueDate' ? (
-                sortOrder === 'ASC' ? <ArrowUp size={14} /> : <ArrowDown size={14} />
-              ) : <ArrowUpDown size={14} />}
-              <span>วันส่ง</span>
-            </button>
-          </div>
-
-          {hasActiveFilter && (
-            <button
-              onClick={() => {
-                setLocalSearch('');
-                setSearchQuery('');
-                if (viewMode === 'table') {
-                  setLocalStartDate(format(startOfMonth(new Date()), 'yyyy-MM-dd'));
-                  setLocalEndDate(format(endOfMonth(new Date()), 'yyyy-MM-dd'));
-                } else {
-                  setLocalStartDate('');
-                  setLocalEndDate('');
-                }
-                setFilterDepartment('All');
-                setFilterUser('All');
-                setFilterStatus('All');
-              }}
-              className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors shrink-0"
-              title="ล้างตัวกรองทั้งหมด"
-            >
-              <X size={16} />
-              <span className="hidden sm:inline">ล้างตัวกรอง</span>
-            </button>
-          )}
-        </div>
-      </div>
+        </FilterField>
+        <FilterField label="เรียงตาม">
+          <button
+            type="button"
+            onClick={() => {
+              if (sortBy === 'DueDate') {
+                setSortOrder(sortOrder === 'ASC' ? 'DESC' : 'ASC');
+              } else {
+                setSortBy('DueDate');
+                setSortOrder('DESC');
+              }
+            }}
+            className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 hover:border-slate-400"
+            title="กดเพื่อสลับลำดับวันกำหนดส่ง"
+          >
+            <span className="truncate">วันส่ง: {sortOrder === 'ASC' ? 'เก่าก่อน' : 'ใหม่ก่อน'}</span>
+            {sortOrder === 'ASC' ? <ArrowUp size={16} className="shrink-0 text-slate-500" /> : <ArrowDown size={16} className="shrink-0 text-slate-500" />}
+          </button>
+        </FilterField>
+      </FilterBar>
 
       <LoadingModal isOpen={loading} operation="loading" message="ข้อมูลงาน" />
 
       {!loading && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {tasks.length === 0 ? (
-            <div className="glass p-12 text-center rounded-2xl">
+            <div className="panel p-12 text-center">
               <LayoutList className="mx-auto h-12 w-12 text-slate-300" />
-              <h3 className="mt-2 text-sm font-semibold text-slate-900">ไม่พบข้อมูลงาน</h3>
-              <p className="mt-1 text-sm text-slate-500">เริ่มจดบันทึกงานโดยการกดปุ่มเพิ่มงานใหม่</p>
+              <h3 className="mt-2 font-semibold text-slate-900">ไม่พบข้อมูลงาน</h3>
+              <p className="mt-1 text-sm text-slate-500">
+                {searchQuery || activeFilterCount > 0 ? 'ลองปรับหรือล้างตัวกรองด้านบน' : 'เริ่มจดบันทึกงานโดยการกดปุ่มเพิ่มงานใหม่'}
+              </p>
             </div>
           ) : viewMode === 'list' ? (
             <>
               {tasks.map(task => (
-                <div key={task.ID} className={`glass px-4 py-3 rounded-2xl border-2 border-dashed shadow-md transition-all group flex flex-col md:flex-row gap-4 relative ${
-                  openStatusId === task.ID ? 'z-50 shadow-2xl border-blue-400' : 'z-0 border-slate-300 hover:border-blue-400'
-                } ${task.syncState === 'pending' ? 'opacity-70 border-blue-200' : 'hover:shadow-xl hover:shadow-blue-500/10'}`}>
-                  
-                  {/* Sync Indicators */}
-                  {task.syncState === 'pending' && (
-                    <div className="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100 animate-pulse">
-                      🚩 กำลังบันทึก...
+                <article key={task.ID} className={`panel p-4 transition-colors hover:border-blue-300 ${task.syncState === 'pending' ? 'opacity-70' : ''}`}>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-semibold text-slate-900">{task.CustomFields?.Project || 'ทั่วไป'}</h3>
+                      {uiSettings.showCardDetail && task.Detail && (
+                        <p className="mt-1 line-clamp-3 text-sm text-slate-600" title={task.Detail}>{task.Detail}</p>
+                      )}
                     </div>
-                  )}
-                  {task.syncState === 'syncing' && (
-                    <div className="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-medium text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
-                      <RefreshCw size={10} className="animate-spin" /> กำลังซิงค์...
-                    </div>
-                  )}
-                  {task.syncState === 'success' && (
-                    <div className="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-medium text-green-600 bg-green-50 px-2 py-0.5 rounded border border-green-200">
-                      <CheckCircle2 size={10} /> อัปเดตแล้ว
-                    </div>
-                  )}
-
-                  <div className="flex-1 space-y-1.5 pt-4 md:pt-0">
-                    <div className="flex items-start justify-between">
-                      <div className="flex flex-col gap-1 pr-4 flex-1 min-w-0">
-                        {task.CustomFields?.Project && (
-                          <span className="text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg self-start border border-indigo-100 leading-tight">
-                            {task.CustomFields.Project}
-                          </span>
-                        )}
-                        {uiSettings.showCardDetail ? (
-                          <h3 className="text-xs text-slate-600 line-clamp-3 leading-relaxed mt-2" title={task.Detail}>{task.Detail}</h3>
-                        ) : (
-                          <div className="h-2"></div> 
-                        )}
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0 mt-2 md:mt-0 pt-2 lg:pt-0">
-                        <StatusDropdown 
-                          task={task} 
-                          currentStatus={task.Status} 
-                          isOpen={openStatusId === task.ID}
-                          onToggle={setOpenStatusId}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-3 text-xs text-slate-500 mt-5 pt-2 border-t border-slate-50">
-                      <div className="flex items-center gap-1">
-                        <Calendar size={13} />
-                        <span>กำหนดส่ง: {task.DueDate ? `วัน${format(new Date(task.DueDate), "eeeeที่ d MMMM yyyy", { locale: th })}` : 'ไม่มีกำหนดส่ง'}</span>
-                      </div>
-                      <div className="flex items-center gap-1 px-1.5 py-0.5 bg-slate-100 rounded-md">
-                        <span className="font-medium text-slate-700">{task.StaffName}</span>
-                      </div>
-                    </div>
-
-                    {uiSettings.showCardDetail && task.CustomFields && Object.keys(task.CustomFields).length > 0 && (
-                      <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-                        {Object.entries(task.CustomFields).filter(([k]) => k !== 'Images' && k !== 'Project').map(([key, value]) => (
-                          <div key={key} className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50/50 border border-blue-100 rounded-lg text-[11px] text-blue-800">
-                            <span className="font-semibold">{key}:</span> {value}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {task.HasImages && (
-                      <div className="flex items-center gap-1 text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-md max-w-max border border-green-100">
-                        <span className="w-1.5 h-1.5 rounded-full bg-green-500"></span>
-                        มีรูปภาพแนบ
-                      </div>
-                    )}
+                    <StatusSelect status={task.Status} statuses={CHANGEABLE_STATUSES} onChange={(status) => handleStatusChange(task, status)} />
                   </div>
 
-                  <div className="flex flex-row md:flex-col gap-2 justify-end">
-                    <button
-                      onClick={() => handleEditTask(task)}
-                      className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    >
-                      <Edit2 size={16} />
-                    </button>
-                    <button
-                      onClick={() => requestDelete(task.ID)}
-                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                  <div className="mt-2 flex items-end justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2 text-sm text-slate-500">
+                      <span className="inline-flex items-center gap-1.5"><Calendar size={14} />{task.DueDate ? `ส่ง ${formatDueDate(task)}` : formatDueDate(task)}</span>
+                      {canSeeAll && <span className="font-medium text-slate-700">{task.StaffName}</span>}
+                      {uiSettings.showCardDetail && getExtraFields(task).map(([key, value]) => (
+                        <span key={key} className="break-all">{key}: <span className="text-slate-700">{value}</span></span>
+                      ))}
+                      {task.HasImages && <span className="inline-flex items-center gap-1.5"><ImageIcon size={14} />มีรูปแนบ</span>}
+                      <SyncLabel state={task.syncState} />
+                    </div>
+                    <RowActions onEdit={() => handleEditTask(task)} onDelete={() => requestDelete(task.ID)} />
                   </div>
-                </div>
+                </article>
               ))}
 
-              {/* ── Pagination ── */}
-              <div className="glass p-4 rounded-2xl border border-slate-200 shadow-sm mt-4">
+              <div className="panel px-4 py-3">
                 <Pagination
                   currentPage={currentPage}
                   totalPages={totalPages}
@@ -770,113 +594,50 @@ export const Tasks = () => {
               </div>
             </>
           ) : (
-            <div className="glass rounded-2xl border border-slate-200 shadow-lg shadow-slate-200/30 transition-all animate-in fade-in duration-500 relative z-0">
-              <div className="overflow-x-auto overflow-y-visible">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50/80 backdrop-blur-sm border-b border-slate-200/60 sticky top-0 z-10">
+            <div className="table-card @container">
+              <p className="border-b border-slate-200 px-4 py-2.5 text-sm text-slate-600">
+                ทั้งหมด <b className="font-semibold text-slate-900">{totalCount.toLocaleString()}</b> งาน
+                {totalCount > tasks.length && ` · แสดง ${tasks.length.toLocaleString()} งานล่าสุด ใช้ตัวกรองเพื่อหางานที่เก่ากว่า`}
+              </p>
+              <div className="custom-scrollbar overflow-x-auto lg:max-h-[calc(100dvh-11rem)] lg:overflow-y-auto">
+                <table className="data-table">
+                  <thead>
                     <tr>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider w-16 text-center">ลำดับ</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">รายละเอียดงาน</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-32">กำหนดส่ง</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-36">สถานะ</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-right pr-6 w-28">เครื่องมือ</th>
+                      <th className="num hidden w-16 @3xl:table-cell">ลำดับ</th>
+                      <th>งาน</th>
+                      {canSeeAll && <th className="hidden @3xl:table-cell">ผู้รับผิดชอบ</th>}
+                      <th className="hidden @3xl:table-cell">กำหนดส่ง</th>
+                      <th>สถานะ</th>
+                      <th className="hidden w-28 text-right @3xl:table-cell">จัดการ</th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white">
-                    {tasks.map((task, index) => {
-                      const rowNumber = totalCount - ((currentPage - 1) * ITEMS_PER_PAGE) - index;
-                      return (
-                        <tr 
-                          key={task.ID} 
-                          onClick={() => handleEditTask(task)}
-                          className={`hover:bg-blue-50/20 transition-colors group border-b border-slate-100 last:border-0 cursor-pointer ${openStatusId === task.ID ? 'relative z-[100] bg-blue-50/10' : ''}`}
-                        >
-                          <td className="px-4 py-3 text-center">
-                            <span className="text-[11px] font-bold text-slate-400">{rowNumber}</span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-col gap-1 max-w-xl">
-                               <div className="flex items-center gap-2 flex-wrap">
-                                 <span className="text-[15px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-100 tracking-tight">
-                                   {task.CustomFields?.Project || 'ทั่วไป'}
-                                 </span>
-                                 
-                                 {/* รายละเอียดเพิ่มเติมตามตำแหน่ง (แสดงแบบบรรทัดเดียว) */}
-                                 {task.CustomFields && Object.keys(task.CustomFields).some(k => k !== 'Images' && k !== 'Project') && (
-                                   <div className="flex items-center gap-1.5 overflow-hidden">
-                                     {Object.entries(task.CustomFields).filter(([k]) => k !== 'Images' && k !== 'Project').map(([key, value]) => (
-                                       <span key={key} className="text-[10px] text-slate-500 whitespace-nowrap bg-slate-50 px-1.5 py-0.5 rounded border border-slate-100">
-                                         <span className="font-bold">{key}:</span> {value}
-                                       </span>
-                                     ))}
-                                   </div>
-                                 )}
-                               </div>
-                               
-                               {/* รายละเอียดหลัก (แสดงเมื่อเปิดตั้งค่า) */}
-                               {uiSettings.showTableDetail && task.Detail && (
-                                 <p className="text-xs text-slate-500 line-clamp-1 mt-0.5 opacity-80">
-                                   {task.Detail}
-                                 </p>
-                               )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                             <div className="flex flex-col items-center">
-                                <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
-                                   <Calendar size={12} className="text-blue-500" />
-                                   {task.DueDate ? format(new Date(task.DueDate), 'dd/MM/yyyy', { locale: th }) : 'ไม่มีกำหนดส่ง'}
-                                </div>
-                                <span className="text-[9px] text-slate-400 font-medium px-1.5 bg-slate-50 rounded border border-slate-100 mt-0.5">
-                                   {task.StaffName}
-                                </span>
-                             </div>
-                          </td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                             <div className="flex justify-center scale-90 origin-center">
-                              <StatusDropdown 
-                                task={task} 
-                                currentStatus={task.Status} 
-                                isOpen={openStatusId === task.ID}
-                                onToggle={setOpenStatusId}
-                              />
-                             </div>
-                          </td>
-                          <td className="px-4 py-3 text-right pr-6" onClick={(e) => e.stopPropagation()}>
-                             <div className="flex justify-end gap-1.5">
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); handleEditTask(task); }}
-                                  className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-100"
-                                  title="แก้ไข"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); requestDelete(task.ID); }}
-                                  className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-100"
-                                  title="ลบ"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  <tbody>
+                    {tasks.map((task, index) => (
+                      <tr key={task.ID} onClick={() => handleEditTask(task)} className="cursor-pointer">
+                        <td className="num hidden text-slate-500 @3xl:table-cell">{(totalCount - ((currentPage - 1) * ITEMS_PER_PAGE) - index).toLocaleString()}</td>
+                        <td>
+                          <p className="font-semibold text-slate-900">{task.CustomFields?.Project || 'ทั่วไป'}</p>
+                          {uiSettings.showTableDetail && task.Detail && <p className="line-clamp-2 text-sm text-slate-600 @3xl:line-clamp-1" title={task.Detail}>{task.Detail}</p>}
+                          {getExtraFields(task).length > 0 && (
+                            <p className="text-xs text-slate-500">{getExtraFields(task).map(([key, value]) => `${key}: ${value}`).join(' · ')}</p>
+                          )}
+                          <p className="mt-0.5 text-xs text-slate-500 @3xl:hidden">{canSeeAll && `${task.StaffName} · `}{formatDueDate(task)}</p>
+                        </td>
+                        {canSeeAll && <td className="hidden whitespace-nowrap @3xl:table-cell">{task.StaffName}</td>}
+                        <td className="hidden whitespace-nowrap @3xl:table-cell">{formatDueDate(task)}</td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          <StatusSelect status={task.Status} statuses={CHANGEABLE_STATUSES} onChange={(status) => handleStatusChange(task, status)} />
+                          <SyncLabel state={task.syncState} />
+                          <div className="mt-1 @3xl:hidden"><RowActions onEdit={() => handleEditTask(task)} onDelete={() => requestDelete(task.ID)} /></div>
+                        </td>
+                        <td className="hidden @3xl:table-cell" onClick={(event) => event.stopPropagation()}>
+                          <RowActions onEdit={() => handleEditTask(task)} onDelete={() => requestDelete(task.ID)} />
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-              {viewMode !== 'table' && (
-                <div className="bg-slate-50/30 p-4 border-t border-slate-100">
-                  <Pagination
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    totalCount={totalCount}
-                    pageSize={ITEMS_PER_PAGE}
-                    onPageChange={handlePageChange}
-                  />
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -990,7 +751,7 @@ const TasksSettingsModal = ({ onClose, settings, onSave }) => {
                 <div className="p-2 bg-white rounded-lg shadow-sm">
                    <List size={16} className="text-slate-400" />
                 </div>
-                <p className="text-sm font-bold text-slate-700">แสดงในมุมมองตาราง</p>
+                <p className="text-sm font-medium text-slate-700">แสดงรายละเอียดงานในตาราง</p>
               </div>
               <button 
                 onClick={() => setLocalSettings(prev => ({ ...prev, showTableDetail: !prev.showTableDetail }))}

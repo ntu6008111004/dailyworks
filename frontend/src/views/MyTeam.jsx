@@ -5,12 +5,23 @@ import { formatBriefingPoints } from '../utils/briefingScore';
 import { computeMemberScore } from '../utils/briefingMemberScore';
 import { POINT_LEDGER_LABELS, getBangkokMonthRange } from '../utils/briefingPointLedger';
 import { classifyBriefingProgress } from '../utils/briefingStatus';
+import { getStatusStyle } from '../utils/statusStyles';
+import { Users, X } from 'lucide-react';
+import { LoadingModal } from '../components/LoadingModal';
+import { CustomSelect } from '../components/CustomSelect';
+import { CustomDatePicker } from '../components/CustomDatePicker';
+import { FilterBar, FilterField } from '../components/FilterBar';
 
 // Daily work always opens on the month being scored.
 const CURRENT_MONTH = getBangkokMonthRange();
-import { Users, Filter, Award, CheckCircle2, Activity, Calendar, Clock, MinusCircle, ReceiptText, RotateCcw, X } from 'lucide-react';
-import { LoadingModal } from '../components/LoadingModal';
-import { CustomSelect } from '../components/CustomSelect';
+
+// "ดำเนินการ" gathers several statuses, so the three groups borrow the colours
+// of the status that names them.
+const PROGRESS = [
+  { key: 'completed', label: 'เสร็จสิ้น', color: getStatusStyle('เสร็จสิ้น').color },
+  { key: 'inProgress', label: 'กำลังดำเนินการ', color: getStatusStyle('กำลังทำ').color },
+  { key: 'notStarted', label: 'ยังไม่เริ่ม', color: getStatusStyle('ยังไม่เริ่ม').color },
+];
 
 export const MyTeam = () => {
   const { user, getPositionName } = useAuth();
@@ -189,6 +200,13 @@ export const MyTeam = () => {
     return { teamMembers: members, stats: teamStats };
   }, [allUsers, allBriefings, allResponses, pointLedger, memberScores, filterDepartment, isAdmin, userDept, startDate, endDate]);
 
+  const activeFilterCount = [isAdmin && filterDepartment !== 'All', startDate !== CURRENT_MONTH.start, endDate !== CURRENT_MONTH.end].filter(Boolean).length;
+  const teamProgress = {
+    completed: stats.totalCompletedAcrossTeam,
+    inProgress: stats.totalInProgressAcrossTeam,
+    notStarted: stats.totalNotStartedAcrossTeam,
+  };
+
   const handleResetFilters = () => {
     setStartDate(CURRENT_MONTH.start);
     setEndDate(CURRENT_MONTH.end);
@@ -198,246 +216,154 @@ export const MyTeam = () => {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-10">
+    <div className="mx-auto max-w-7xl space-y-5 pb-10">
       <LoadingModal isOpen={loading} operation="loading" message="ข้อมูลทีม" />
-      
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="text-blue-600" /> ผลงานและคะแนนของบุคคลในทีม 
-            {!isAdmin && <span className="text-sm font-medium bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">({userDept})</span>}
-          </h2>
-          <p className="text-slate-500">ติดตามคะแนนสะสมและสถานะงานบรีฟของลูกทีม</p>
-        </div>
 
-        {/* Filters Panel */}
-        <div className="flex flex-wrap items-center gap-3 bg-white/60 p-3 rounded-2xl border border-slate-200/60 shadow-sm backdrop-blur-md">
-          {isAdmin && (
-            <div className="flex items-center gap-1.5 min-w-[150px]">
-              <Filter size={14} className="text-slate-400" />
-              <span className="text-xs font-semibold text-slate-500">แผนก:</span>
-              <CustomSelect
-                value={filterDepartment}
-                onChange={setFilterDepartment}
-                options={departments.map(d => ({ label: d === 'All' ? 'ทุกแผนก' : d, value: d }))}
-                className="w-36 text-xs"
-              />
-            </div>
-          )}
-          
-          <div className="flex items-center gap-1.5">
-            <Calendar size={14} className="text-slate-400" />
-            <span className="text-xs font-semibold text-slate-500">วันที่เริ่มต้น:</span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={e => setStartDate(e.target.value)}
-              className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 font-medium text-slate-700"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-semibold text-slate-500">สิ้นสุด:</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={e => setEndDate(e.target.value)}
-              className="px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 font-medium text-slate-700"
-            />
-          </div>
-
-          {(startDate || endDate || (isAdmin && filterDepartment !== 'All')) && (
-            <button
-              onClick={handleResetFilters}
-              className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 rounded-lg text-xs font-bold transition-colors"
-              title="ล้างตัวกรองทั้งหมด"
-            >
-              <RotateCcw size={12} />
-              ล้างค่า
-            </button>
-          )}
-        </div>
+      <div>
+        <h2 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-900">
+          <Users className="text-blue-600" /> ผลงานและคะแนนของทีม
+          {!isAdmin && <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-sm font-medium text-blue-800">{userDept}</span>}
+        </h2>
+        <p className="text-slate-500">คะแนนสะสมและสถานะงานบรีฟของลูกทีม เปิดมาจะเห็นเดือนนี้</p>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-8 gap-4">
-        <StatCard 
-          icon={<Users size={20} />} 
-          label="สมาชิกทั้งหมด" 
-          value={stats.totalMembers} 
-          subtext="ในแผนกที่เลือก"
-          color="blue" 
-        />
-        <StatCard 
-          icon={<Award size={20} />} 
-          label="คะแนนรวมของทีม" 
-          value={formatBriefingPoints(stats.totalPointsAcrossTeam)}
-          subtext="คำนวณตามตัวกรอง"
-          color="purple" 
-        />
-        <StatCard
-          icon={<MinusCircle size={20} />}
-          label="คะแนนถูกหัก"
-          value={`-${formatBriefingPoints(stats.totalDeductionsAcrossTeam)}`}
-          subtext="สุทธิในช่วงที่เลือก"
-          color="rose"
-        />
-        <StatCard
-          icon={<ReceiptText size={20} />}
-          label="คะแนนหลังหัก"
-          value={formatBriefingPoints(stats.totalNetPointsAcrossTeam)}
-          subtext="ต่ำสุด 0 ต่อคน"
-          color="sky"
-        />
-        <StatCard
-          icon={<Award size={20} />}
-          label="คะแนนพิเศษ"
-          value={`+${formatBriefingPoints(stats.totalSpecialPointsAcrossTeam)}`}
-          subtext="จากหัวหน้าแผนก"
-          color="amber"
-        />
-        <StatCard 
-          icon={<CheckCircle2 size={20} />} 
-          label="งานบรีฟเสร็จสิ้น" 
-          value={stats.totalCompletedAcrossTeam} 
-          subtext="ผลงานสำเร็จสะสม"
-          color="emerald" 
-        />
-        <StatCard 
-          icon={<Activity size={20} />} 
-          label="งานบรีฟดำเนินการอยู่" 
-          value={stats.totalInProgressAcrossTeam} 
-          subtext="กำลังทำ / รอตรวจ / รอแก้ไข"
-          color="amber" 
-        />
-        <StatCard 
-          icon={<Clock size={20} />} 
-          label="งานบรีฟยังไม่เริ่ม" 
-          value={stats.totalNotStartedAcrossTeam} 
-          subtext="รอดำเนินการ"
-          color="slate" 
-        />
+      <FilterBar activeCount={activeFilterCount} onClear={handleResetFilters}>
+        {isAdmin && (
+          <FilterField label="แผนก">
+            <CustomSelect ariaLabel="แผนก" value={filterDepartment} neutralValue="All" onChange={setFilterDepartment} options={departments.map(d => ({ label: d === 'All' ? 'ทุกแผนก' : d, value: d }))} />
+          </FilterField>
+        )}
+        <FilterField label="ตั้งแต่วันที่">
+          <CustomDatePicker filter ariaLabel="ตั้งแต่วันที่" value={startDate} onChange={setStartDate} />
+        </FilterField>
+        <FilterField label="ถึงวันที่">
+          <CustomDatePicker filter ariaLabel="ถึงวันที่" value={endDate} onChange={setEndDate} popperPlacement="bottom-end" />
+        </FilterField>
+      </FilterBar>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="panel p-5">
+          <h3 className="text-base font-semibold text-slate-800">คะแนนรวมของทีม</h3>
+          <p className="mt-1 text-4xl font-bold text-indigo-700">{formatBriefingPoints(stats.totalNetPointsAcrossTeam)} <span className="text-base font-normal text-slate-500">คะแนนหลังหัก · {stats.totalMembers} คน</span></p>
+          <dl className="mt-4 grid grid-cols-3 gap-2">
+            <Figure label="ได้มา" value={formatBriefingPoints(stats.totalPointsAcrossTeam)} />
+            <Figure label="ถูกหัก" value={formatDeduction(stats.totalDeductionsAcrossTeam)} tone={stats.totalDeductionsAcrossTeam > 0 ? 'text-red-700' : undefined} />
+            <Figure label="คะแนนพิเศษ" value={formatBriefingPoints(stats.totalSpecialPointsAcrossTeam)} />
+          </dl>
+        </section>
+        <section className="panel p-5">
+          <h3 className="text-base font-semibold text-slate-800">งานบรีฟของทีม</h3>
+          <p className="mt-1 text-4xl font-bold text-slate-900">{(teamProgress.completed + teamProgress.inProgress + teamProgress.notStarted).toLocaleString()} <span className="text-base font-normal text-slate-500">งาน</span></p>
+          <dl className="mt-4 grid grid-cols-3 gap-2">
+            {PROGRESS.map(({ key, label, color }) => <Figure key={key} label={label} color={color} value={teamProgress[key].toLocaleString()} />)}
+          </dl>
+        </section>
       </div>
 
-      {/* Members Leaderboard Table */}
-      <div className="glass rounded-2xl border border-slate-200/60 overflow-hidden shadow-sm bg-white/40">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="bg-slate-50/80 text-xs uppercase text-slate-500 border-b border-slate-200">
+      <div className="table-card @container">
+        <div className="custom-scrollbar overflow-x-auto">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-6 py-4 font-semibold whitespace-nowrap">พนักงาน</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">คะแนนรวมสะสม</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">คะแนนถูกหัก</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">คะแนนหลังหัก</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">คะแนนพิเศษ</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">บรีฟเสร็จสิ้น (งาน)</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">บรีฟดำเนินการ (งาน)</th>
-                <th className="px-6 py-4 font-semibold text-center whitespace-nowrap">บรีฟยังไม่เริ่ม (งาน)</th>
+                <th className="num hidden w-12 @lg:table-cell">อันดับ</th>
+                <th>พนักงาน</th>
+                <th className="num">คะแนนหลังหัก</th>
+                <th className="num hidden @2xl:table-cell">ได้มา</th>
+                <th className="num">ถูกหัก</th>
+                <th className="num hidden @2xl:table-cell">พิเศษ</th>
+                <th className="hidden w-72 @4xl:table-cell">
+                  <span className="flex items-center gap-3 font-medium">{PROGRESS.map(({ key, label, color }) => <span key={key} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />{label}</span>)}</span>
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {teamMembers.length === 0 && !loading ? (
                 <tr>
-                  <td colSpan="8" className="px-6 py-12 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center gap-2">
+                  <td colSpan="7" className="text-center">
+                    <div className="flex flex-col items-center gap-2 py-10 text-slate-500">
                       <Users size={32} className="text-slate-300" />
                       <p>ไม่พบสมาชิกในทีม</p>
                     </div>
                   </td>
                 </tr>
-              ) : (
-                teamMembers.map((member) => (
-                  <tr key={member.ID} className="transition-colors group hover:bg-blue-50/20">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="relative">
-                          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold text-xl shrink-0 border-2 border-white shadow-sm overflow-hidden">
-                            {member.ProfileImage && member.ProfileImage !== 'has_image' ? (
-                              <img src={member.ProfileImage} alt={member.Name} className="w-full h-full object-cover" />
-                            ) : (
-                              (member.Name || member.Username || 'U').charAt(0).toUpperCase()
-                            )}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="font-bold text-slate-900 group-hover:text-blue-700 transition-colors">{member.Name}</div>
-                          <div className="flex gap-2 mt-1">
-                            {getPositionName(member.Position) && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-blue-50 text-blue-600 rounded tracking-wider">
-                                {getPositionName(member.Position)}
-                              </span>
-                            )}
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded tracking-wider">{member.Department}</span>
-                          </div>
-                        </div>
+              ) : teamMembers.map((member, index) => (
+                <tr key={member.ID}>
+                  <td className="num hidden text-slate-500 @lg:table-cell">{index + 1}</td>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      <span className="hidden h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-100 font-semibold text-slate-600 @lg:flex">
+                        {member.ProfileImage && member.ProfileImage !== 'has_image' ? (
+                          <img src={member.ProfileImage} alt="" className="h-full w-full object-cover" />
+                        ) : (
+                          (member.Name || member.Username || 'U').charAt(0).toUpperCase()
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">{member.Name}</p>
+                        <p className="text-xs text-slate-500">{[getPositionName(member.Position), member.Department].filter(Boolean).join(' · ')}</p>
+                        <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-700 @4xl:hidden">
+                          {PROGRESS.map(({ key, label, color }) => <span key={key} className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />{label} {getProgressCounts(member)[key]}</span>)}
+                        </p>
+                        <p className="text-xs text-slate-500 @2xl:hidden">ได้มา {formatBriefingPoints(member.totalPoints)} · พิเศษ {formatBriefingPoints(member.specialPoints)}</p>
                       </div>
-                    </td>
-                    
-                    {/* Points Total */}
-                    <td className="px-6 py-4 text-center">
-                      <div className="inline-flex flex-col items-center justify-center w-20 h-16 rounded-2xl bg-gradient-to-br from-purple-50 to-indigo-50 border border-purple-100 group-hover:from-purple-100 group-hover:to-indigo-100 group-hover:shadow-sm transition-all">
-                        <span className="text-2xl font-black text-purple-700 flex items-center gap-0.5">
-                          {formatBriefingPoints(member.totalPoints)}
-                        </span>
-                        <span className="text-[9px] uppercase tracking-wider text-purple-400 font-black">คะแนน</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-4 text-center">
-                      <button onClick={() => setSelectedLedgerMember(member)} className="inline-flex min-w-20 flex-col items-center justify-center rounded-2xl border border-rose-100 bg-rose-50 px-3 py-2 transition hover:bg-rose-100 hover:shadow-sm">
-                        <span className="text-xl font-black text-rose-700">-{formatBriefingPoints(member.deductionSummary.netDeduction)}</span>
-                        <span className="text-[9px] font-black uppercase tracking-wider text-rose-400">ดูรายละเอียด</span>
+                    </div>
+                  </td>
+                  <td className="num text-lg font-bold text-indigo-700">{formatBriefingPoints(member.netPoints)}</td>
+                  <td className="num hidden @2xl:table-cell">{formatBriefingPoints(member.totalPoints)}</td>
+                  <td className="num">
+                    {member.ledgerEntries.length > 0 ? (
+                      <button type="button" onClick={() => setSelectedLedgerMember(member)} title="ดูรายการที่ถูกหัก" className={`rounded-lg border px-2.5 py-1 font-semibold ${member.deductionSummary.netDeduction > 0 ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                        {formatDeduction(member.deductionSummary.netDeduction)}
                       </button>
-                    </td>
-
-                    <td className="px-6 py-4 text-center">
-                      <div className="inline-flex min-w-20 flex-col items-center justify-center rounded-2xl border border-sky-100 bg-sky-50 px-3 py-2">
-                        <span className="text-xl font-black text-sky-700">{formatBriefingPoints(member.netPoints)}</span>
-                        <span className="text-[9px] font-black uppercase tracking-wider text-sky-400">สุทธิ</span>
-                      </div>
-                    </td>
-
-                    <td className="px-6 py-4 text-center">
-                      <div className="inline-flex flex-col items-center justify-center min-w-20 h-16 px-3 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-100 group-hover:from-amber-100 group-hover:to-orange-100 group-hover:shadow-sm transition-all">
-                        <span className="text-2xl font-black text-amber-700">+{formatBriefingPoints(member.specialPoints)}</span>
-                        <span className="text-[9px] uppercase tracking-wider text-amber-500 font-black">พิเศษ</span>
-                      </div>
-                    </td>
-
-                    {/* Briefings Completed */}
-                    <td className="px-6 py-4 text-center">
-                      <RenderBriefCount 
-                        assigneeCount={member.completedCount} 
-                        creatorCount={member.briefedCompletedCount} 
-                        type="completed" 
-                      />
-                    </td>
-
-                    {/* Briefings In Progress */}
-                    <td className="px-6 py-4 text-center">
-                      <RenderBriefCount 
-                        assigneeCount={member.inProgressCount} 
-                        creatorCount={member.briefedInProgressCount} 
-                        type="inProgress" 
-                      />
-                    </td>
-
-                    {/* Briefings Not Started */}
-                    <td className="px-6 py-4 text-center">
-                      <RenderBriefCount 
-                        assigneeCount={member.notStartedCount} 
-                        creatorCount={member.briefedNotStartedCount} 
-                        type="notStarted" 
-                      />
-                    </td>
-                  </tr>
-                ))
-              )}
+                    ) : <span className="text-slate-400">0</span>}
+                  </td>
+                  <td className="num hidden @2xl:table-cell">{member.specialPoints > 0 ? formatBriefingPoints(member.specialPoints) : <span className="text-slate-400">0</span>}</td>
+                  <td className="hidden @4xl:table-cell"><MemberProgress member={member} /></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       </div>
       {selectedLedgerMember && <LedgerDetailModal member={selectedLedgerMember} onClose={() => setSelectedLedgerMember(null)} />}
+    </div>
+  );
+};
+
+const getProgressCounts = (member) => ({
+  completed: member.completedCount + member.briefedCompletedCount,
+  inProgress: member.inProgressCount + member.briefedInProgressCount,
+  notStarted: member.notStartedCount + member.briefedNotStartedCount,
+});
+
+const formatDeduction = (points) => `${points > 0 ? '−' : ''}${formatBriefingPoints(points)}`;
+
+const Figure = ({ label, value, color, tone = 'text-slate-900' }) => (
+  <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+    <dt className="flex items-center gap-1.5 text-sm text-slate-600">{color && <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />}{label}</dt>
+    <dd className={`text-xl font-semibold ${tone}`}>{value}</dd>
+  </div>
+);
+
+// Work received and work briefed to others are added together on the bar; the
+// line under it says how much of it the person handed out.
+const MemberProgress = ({ member }) => {
+  const counts = getProgressCounts(member);
+  const total = counts.completed + counts.inProgress + counts.notStarted;
+  if (total === 0) return <span className="text-slate-400">ไม่มีงานในช่วงนี้</span>;
+  const received = member.completedCount + member.inProgressCount + member.notStartedCount;
+  const briefed = total - received;
+  return (
+    <div title={PROGRESS.map(({ key, label }) => `${label} ${counts[key]}`).join(', ')}>
+      <div className="grid grid-cols-3 text-sm font-semibold tabular-nums text-slate-900">
+        {PROGRESS.map(({ key, color }) => (
+          <span key={key} className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />{counts[key]}</span>
+        ))}
+      </div>
+      <div className="mt-1 flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100">
+        {PROGRESS.filter(({ key }) => counts[key] > 0).map(({ key, color }) => <span key={key} className="h-full" style={{ flexGrow: counts[key], flexBasis: 0, backgroundColor: color }} />)}
+      </div>
+      <p className="mt-1 text-xs text-slate-500">รับมอบ {received} งาน{briefed > 0 && ` · มอบหมายให้คนอื่น ${briefed} งาน`}</p>
     </div>
   );
 };
@@ -452,105 +378,9 @@ const LedgerDetailModal = ({ member, onClose }) => (
       <div className="overflow-y-auto p-4 sm:p-5">
         {member.ledgerEntries.length ? <div className="space-y-3">{member.ledgerEntries.map((entry) => {
           const isRefund = entry.EntryType === 'LATE_REFUND';
-          return <article key={entry.ID} className={`rounded-2xl border p-3 ${isRefund ? 'border-emerald-100 bg-emerald-50/60' : 'border-rose-100 bg-rose-50/50'}`}><div className="flex flex-wrap items-start justify-between gap-2"><div><p className={`text-sm font-black ${isRefund ? 'text-emerald-700' : 'text-rose-700'}`}>{POINT_LEDGER_LABELS[entry.EntryType] || entry.EntryType} {isRefund ? '+' : '-'}{formatBriefingPoints(entry.Points)} คะแนน</p><p className="mt-0.5 text-xs font-bold text-slate-700">{entry.RunningID || entry.BriefingID} · {entry.Title || 'งานบรีฟ'}</p></div><time className="text-[10px] text-slate-400">{new Date(entry.CreatedAt).toLocaleString('th-TH')}</time></div>{entry.LateDays > 0 && <p className="mt-2 text-xs text-slate-600">ล่าช้า {entry.LateDays} วัน</p>}{entry.Comment && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{entry.Comment}</p>}<p className="mt-2 text-[10px] text-slate-400">ผู้ดำเนินการ: {entry.ReviewerName || 'ระบบอัตโนมัติ'}</p></article>;
+          return <article key={entry.ID} className={`rounded-2xl border p-3 ${isRefund ? 'border-emerald-100 bg-emerald-50/60' : 'border-rose-100 bg-rose-50/50'}`}><div className="flex flex-wrap items-start justify-between gap-2"><div><p className={`text-sm font-black ${isRefund ? 'text-emerald-700' : 'text-rose-700'}`}>{POINT_LEDGER_LABELS[entry.EntryType] || entry.EntryType} {isRefund ? '+' : '-'}{formatBriefingPoints(entry.Points)} คะแนน</p><p className="mt-0.5 text-xs font-bold text-slate-700">{entry.RunningID || entry.BriefingID} · {entry.Title || 'งานบรีฟ'}</p></div><time className="text-xs text-slate-500">{new Date(entry.CreatedAt).toLocaleString('th-TH')}</time></div>{entry.LateDays > 0 && <p className="mt-2 text-xs text-slate-600">ล่าช้า {entry.LateDays} วัน</p>}{entry.Comment && <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{entry.Comment}</p>}<p className="mt-2 text-xs text-slate-500">ผู้ดำเนินการ: {entry.ReviewerName || 'ระบบอัตโนมัติ'}</p></article>;
         })}</div> : <div className="py-12 text-center text-sm text-slate-400">ไม่มีรายการหักคะแนนในช่วงวันที่เลือก</div>}
       </div>
     </div>
   </div>
 );
-
-const RenderBriefCount = ({ assigneeCount, creatorCount, type }) => {
-  const isZero = assigneeCount === 0 && creatorCount === 0;
-
-  const config = {
-    completed: {
-      borderHover: 'group-hover:border-emerald-100',
-      assigneeBg: 'bg-emerald-50 text-emerald-700 border border-emerald-100/50',
-      creatorBg: 'bg-teal-50 text-teal-700 border border-teal-100/50',
-    },
-    inProgress: {
-      borderHover: 'group-hover:border-blue-100',
-      assigneeBg: 'bg-blue-50 text-blue-700 border border-blue-100/50',
-      creatorBg: 'bg-amber-50 text-amber-700 border border-amber-100/50',
-    },
-    notStarted: {
-      borderHover: 'group-hover:border-slate-200',
-      assigneeBg: 'bg-slate-100 text-slate-600 border border-slate-200/30',
-      creatorBg: 'bg-zinc-100 text-zinc-600 border border-zinc-200/30',
-    }
-  };
-
-  const current = config[type];
-
-  return (
-    <div className={`inline-flex flex-col items-center justify-center w-28 min-h-[4.2rem] py-2 px-2.5 rounded-2xl bg-slate-50/50 border border-slate-100 group-hover:bg-white ${current.borderHover} group-hover:shadow-sm transition-all gap-1.5`}>
-      {isZero ? (
-        <span className="text-slate-300 font-bold text-base">-</span>
-      ) : (
-        <div className="flex flex-col gap-1 w-full text-[10px]">
-          {assigneeCount > 0 && (
-            <div className={`flex items-center justify-between gap-1 px-1.5 py-0.5 rounded font-bold ${current.assigneeBg}`}>
-              <span>รับมอบ</span>
-              <span className="font-black text-xs">{assigneeCount}</span>
-            </div>
-          )}
-          {creatorCount > 0 && (
-            <div className={`flex items-center justify-between gap-1 px-1.5 py-0.5 rounded font-bold ${current.creatorBg}`}>
-              <span>มอบหมาย</span>
-              <span className="font-black text-xs">{creatorCount}</span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const StatCard = ({ icon, label, value, subtext, color }) => {
-  const bgColors = {
-    blue: "bg-gradient-to-br from-blue-50 to-blue-100/50 border-blue-200",
-    purple: "bg-gradient-to-br from-purple-50 to-purple-100/50 border-purple-200",
-    emerald: "bg-gradient-to-br from-emerald-50 to-emerald-100/50 border-emerald-200",
-    amber: "bg-gradient-to-br from-amber-50 to-amber-100/50 border-amber-200",
-    rose: "bg-gradient-to-br from-rose-50 to-rose-100/50 border-rose-200",
-    sky: "bg-gradient-to-br from-sky-50 to-sky-100/50 border-sky-200",
-    slate: "bg-gradient-to-br from-slate-50 to-slate-100/50 border-slate-200",
-  };
-
-  const textColors = {
-    blue: "text-blue-700",
-    purple: "text-purple-700",
-    emerald: "text-emerald-700",
-    amber: "text-amber-700",
-    rose: "text-rose-700",
-    sky: "text-sky-700",
-    slate: "text-slate-700",
-  };
-
-  const iconBgColors = {
-    blue: "bg-blue-600 text-white shadow-blue-200",
-    purple: "bg-purple-600 text-white shadow-purple-200",
-    emerald: "bg-emerald-500 text-white shadow-emerald-200",
-    amber: "bg-amber-500 text-white shadow-amber-200",
-    rose: "bg-rose-600 text-white shadow-rose-200",
-    sky: "bg-sky-600 text-white shadow-sky-200",
-    slate: "bg-slate-600 text-white shadow-slate-200",
-  };
-
-  return (
-    <div className={`p-5 rounded-2xl border flex flex-col gap-3 shadow-sm hover:-translate-y-1 transition-transform cursor-default ${bgColors[color]}`}>
-      <div className="flex items-start justify-between">
-        <div className={`p-2.5 rounded-xl shadow-sm ${iconBgColors[color]}`}>
-          {icon}
-        </div>
-        <div className="text-right">
-          <p className={`text-3xl font-black leading-none mb-1 ${textColors[color]}`}>{value}</p>
-        </div>
-      </div>
-      <div>
-        <p className={`text-sm font-bold truncate ${textColors[color]}`}>{label}</p>
-        {subtext && <p className="text-[10px] font-medium text-slate-500/80 mt-1 uppercase tracking-wider truncate">{subtext}</p>}
-      </div>
-    </div>
-  );
-};

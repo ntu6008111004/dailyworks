@@ -91,14 +91,14 @@ export const AdminMasterData = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Database size={26} className="text-violet-600" />
-            Master Data — ตำแหน่งงาน
+            <Database size={26} className="text-blue-600" />
+            ตำแหน่งงาน
           </h2>
-          <p className="text-slate-500">จัดการรายการตำแหน่งงานสำหรับใช้ในระบบ (Admin เท่านั้น)</p>
+          <p className="text-slate-500">รายชื่อตำแหน่งที่เลือกได้ตอนเพิ่มพนักงาน (เฉพาะผู้ดูแลระบบ)</p>
         </div>
         <button
           onClick={() => handleOpenModal()}
-          className="flex items-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-medium transition-all shadow-sm focus:ring-4 focus:ring-violet-100"
+          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-all shadow-sm focus:ring-4 focus:ring-blue-100"
         >
           <Plus size={20} />
           <span>เพิ่มตำแหน่ง</span>
@@ -106,48 +106,36 @@ export const AdminMasterData = () => {
       </div>
 
       {/* Table */}
-      <div className="glass rounded-2xl overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-violet-50/60 text-slate-600 border-b border-violet-100">
+      <div className="table-card">
+        <table className="data-table">
+          <thead>
             <tr>
-              <th className="px-6 py-4 font-semibold w-16">#</th>
-              <th className="px-6 py-4 font-semibold">ชื่อตำแหน่งงาน</th>
-              <th className="px-6 py-4 font-semibold text-xs text-slate-400 uppercase tracking-wider">ID</th>
-              <th className="px-6 py-4 font-semibold text-right">จัดการ</th>
+              <th className="num w-16">ลำดับ</th>
+              <th>ชื่อตำแหน่งงาน</th>
+              <th className="text-right">จัดการ</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700">
+          <tbody>
             {positions.length === 0 && !loading && (
               <tr>
-                <td colSpan={4} className="px-6 py-12 text-center text-slate-400">
+                <td colSpan={3} className="py-10 text-center text-slate-500">
                   ยังไม่มีตำแหน่งงาน — กดปุ่มเพิ่มตำแหน่งเพื่อเริ่มต้น
                 </td>
               </tr>
             )}
             {positions.map((pos, idx) => (
-              <tr key={pos.ID} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-6 py-4 text-slate-400 font-medium">{idx + 1}</td>
-                <td className="px-6 py-4">
-                  <span className="font-semibold text-slate-800">{pos.Name}</span>
-                </td>
-                <td className="px-6 py-4">
-                  <code className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded font-mono">{pos.ID}</code>
-                </td>
-                <td className="px-6 py-4 text-right space-x-2">
-                  <button
-                    onClick={() => handleOpenModal(pos)}
-                    className="p-2 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-colors"
-                    title="แก้ไข"
-                  >
-                    <Edit2 size={16} />
-                  </button>
-                  <button
-                    onClick={() => setDeleteConfirmId(pos.ID)}
-                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    title="ลบ"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+              <tr key={pos.ID}>
+                <td className="num text-slate-500">{idx + 1}</td>
+                <td className="font-semibold text-slate-900" title={`รหัส: ${pos.ID}`}>{pos.Name}</td>
+                <td>
+                  <div className="flex justify-end gap-0.5">
+                    <button type="button" onClick={() => handleOpenModal(pos)} title="แก้ไข" aria-label={`แก้ไข ${pos.Name}`} className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700">
+                      <Edit2 size={16} />
+                    </button>
+                    <button type="button" onClick={() => setDeleteConfirmId(pos.ID)} title="ลบ" aria-label={`ลบ ${pos.Name}`} className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -179,7 +167,7 @@ export const AdminMasterData = () => {
                   value={positionName}
                   onChange={e => setPositionName(e.target.value)}
                   placeholder="เช่น ผู้จัดการ, วิศวกรซอฟต์แวร์, นักบัญชี..."
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-500 text-sm"
+                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
               </div>
               <div className="flex gap-3 pt-2">
@@ -192,7 +180,7 @@ export const AdminMasterData = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-medium transition-colors text-sm"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors text-sm"
                 >
                   <Check size={16} />
                   บันทึก

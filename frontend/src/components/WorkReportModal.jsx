@@ -175,7 +175,7 @@ export const WorkReportDetailModal = ({ report, creator, canEdit, onClose, onEdi
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
         <div className="min-w-0">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${PERIOD_BADGE_STYLES[report.PeriodType] || PERIOD_BADGE_STYLES.other}`}>{getReportPeriodLabel(report.PeriodType)}</span>
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${PERIOD_BADGE_STYLES[report.PeriodType] || PERIOD_BADGE_STYLES.other}`}>{getReportPeriodLabel(report.PeriodType)}</span>
             {formatReportPeriod(report) && <span className="text-xs font-semibold text-slate-500">{formatReportPeriod(report)}</span>}
           </div>
           <h3 className="break-words text-lg font-black text-slate-900 sm:text-xl">{report.Title}</h3>
@@ -227,7 +227,7 @@ export const WorkReportDetailModal = ({ report, creator, canEdit, onClose, onEdi
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50"><FileTypeIcon category={categoryOf(file)} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-800" title={file.name}>{file.name}</p>
-                    <p className="text-[11px] text-slate-400">{formatFileSize(file.originalSize || file.size)}{file.encoding === 'gzip' && file.originalSize > file.size ? ` · เก็บจริง ${formatFileSize(file.size)}` : ''}</p>
+                    <p className="text-xs text-slate-400">{formatFileSize(file.originalSize || file.size)}{file.encoding === 'gzip' && file.originalSize > file.size ? ` · เก็บจริง ${formatFileSize(file.size)}` : ''}</p>
                   </div>
                   {canOpenDirectly(file) && (
                     <a href={file.url} target="_blank" rel="noopener noreferrer" title="เปิดดู" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-600"><Eye size={17} /></a>
@@ -444,7 +444,7 @@ export const WorkReportFormModal = ({ report, onClose, onSaved }) => {
                 <p className="text-sm font-black text-slate-800">ไฟล์แนบ ({items.length}/{MAX_REPORT_ATTACHMENTS})</p>
                 <p className="text-xs text-slate-500">{REPORT_FILE_HINT} · รูปบีบอัดอัตโนมัติ · เอกสารไม่เกิน 25 MB/ไฟล์</p>
               </div>
-              {totalSaved > 0 && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">ลดขนาดได้ {formatFileSize(totalSaved)}</span>}
+              {totalSaved > 0 && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">ลดขนาดได้ {formatFileSize(totalSaved)}</span>}
             </div>
 
             {items.length < MAX_REPORT_ATTACHMENTS && (
@@ -470,7 +470,7 @@ export const WorkReportFormModal = ({ report, onClose, onSaved }) => {
                     <div key={item.key} className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                       <img src={item.previewUrl} alt={data.name} className="h-full w-full object-cover" />
                       {item.status === 'ready' && data.originalSize > data.size && (
-                        <span className="absolute bottom-1 left-1 rounded bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">{formatFileSize(data.size)}</span>
+                        <span className="absolute bottom-1 left-1 rounded bg-slate-950/70 px-1.5 py-0.5 text-xs font-semibold text-white">{formatFileSize(data.size)}</span>
                       )}
                       <button type="button" aria-label="ลบไฟล์" disabled={saving} onClick={() => removeItem(item.key)} className="absolute right-1 top-1 rounded-lg bg-rose-600 p-1 text-white shadow-sm sm:opacity-0 sm:group-hover:opacity-100"><X size={13} /></button>
                     </div>
@@ -490,7 +490,7 @@ export const WorkReportFormModal = ({ report, onClose, onSaved }) => {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-slate-800">{data?.name || item.name}</p>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-xs text-slate-400">
                           {item.status === 'processing' ? 'กำลังเตรียมไฟล์…' : formatFileSize(data.originalSize || data.size)}
                           {data?.encoding === 'gzip' && data.originalSize > data.size && ` → บีบอัดเหลือ ${formatFileSize(data.size)}`}
                         </p>

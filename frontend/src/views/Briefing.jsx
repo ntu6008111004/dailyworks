@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { Plus, Search, Edit2, Trash2, Calendar, LayoutList, PieChart, X, ChevronLeft, ChevronRight, RefreshCw, CheckCircle2, AlertCircle, Clock, NotebookTabs, FilterX, Settings, List, LayoutGrid, Users, User, Send, Ban, PlusCircle, PencilLine, UserPlus } from 'lucide-react';
+import { Plus, Edit2, Trash2, Calendar, X, RefreshCw, CheckCircle2, Clock, NotebookTabs, Settings, List, LayoutGrid, UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { format } from 'date-fns';
 import { th } from 'date-fns/locale';
@@ -12,33 +11,35 @@ import { CustomSelect } from '../components/CustomSelect';
 import { CustomDatePicker } from '../components/CustomDatePicker';
 import { BriefingModal } from '../components/BriefingModal';
 import { BriefingTimeline } from '../components/BriefingTimeline';
+import { FilterBar, FilterField } from '../components/FilterBar';
+import { FilterTile, FilterTileGrid } from '../components/FilterTile';
+import { Pagination } from '../components/Pagination';
+import { StatusSelect } from '../components/StatusSelect';
 import { canDeleteBriefingRecord, canEditBriefingStatus, canSeeBriefing, isUnclaimedBriefing } from '../utils/briefingPermissions';
 import { useBriefingLink } from '../hooks/useBriefingLink';
 import { applyBriefingRealtimeChange } from '../utils/briefingRealtime';
 import { BRIEFING_SORT_OPTIONS, getBriefingComparator } from '../utils/briefingOrder';
 import { getBangkokMonthRange } from '../utils/briefingPointLedger';
 import { BRIEFING_STATUSES, BRIEFING_STATUS_PENDING, normalizeBriefingStatus } from '../utils/briefingStatus';
+import { getPriorityStyle, getStatusStyle } from '../utils/statusStyles';
 
 // Daily work always opens on the month being scored.
 const CURRENT_MONTH = getBangkokMonthRange();
 
-// Every status gets a card style.  The board shows the core stops all the time
-// and any other status that currently holds work, so a status set from the
-// dropdown always turns up in a counter.
-const STATUS_CARD_ORDER = BRIEFING_STATUSES;
+// The board shows the core stops all the time and any other status that
+// currently holds work, so a status set from the dropdown always turns up in a
+// counter.
 const CORE_STATUS_CARDS = [BRIEFING_STATUS_PENDING, 'กำลังทำ', 'ส่งตรวจ', 'รอตรวจ', 'รอแก้ไข', 'เสร็จสิ้น'];
-const STATUS_CARD_STYLES = {
-  'รอดำเนินการ': { color: 'bg-slate-500', icon: <Clock size={16} /> },
-  'แก้ไข': { color: 'bg-violet-600', icon: <PencilLine size={16} /> },
-  'กำลังทำ': { color: 'bg-blue-600', icon: <RefreshCw size={16} /> },
-  'ส่งตรวจ': { color: 'bg-fuchsia-600', icon: <Send size={16} /> },
-  'รอตรวจ': { color: 'bg-[#f472b6]', icon: <PieChart size={16} /> },
-  'สั่งแก้ไข': { color: 'bg-orange-500', icon: <AlertCircle size={16} /> },
-  'สั่งเพิ่มงาน': { color: 'bg-sky-500', icon: <PlusCircle size={16} /> },
-  'รอแก้ไข': { color: 'bg-yellow-400 text-yellow-950', icon: <AlertCircle size={16} /> },
-  'ยกเลิกงาน': { color: 'bg-zinc-500', icon: <Ban size={16} /> },
-  'เสร็จสิ้น': { color: 'bg-[#198754]', icon: <CheckCircle2 size={16} /> },
-};
+// Completion only happens through the head's approval, never from this menu.
+const CHANGEABLE_STATUSES = BRIEFING_STATUSES.filter((status) => status !== 'เสร็จสิ้น');
+const POST_FILTERS = [
+  { value: 'All', label: 'ทั้งหมด' },
+  { value: 'ยังไม่โพส', label: 'ยังไม่โพส' },
+  { value: 'โพสแล้ว', label: 'โพสแล้ว' },
+];
+const PAGE_SIZES = [10, 20, 30, 40, 50, 100];
+
+const formatDate = (value) => (value ? format(new Date(value), 'd MMM yyyy', { locale: th }) : 'ไม่มีกำหนดส่ง');
 
 export const Briefing = () => {
   const { user } = useAuth();
@@ -79,7 +80,6 @@ export const Briefing = () => {
   const [startDate, setStartDate] = useState(CURRENT_MONTH.start);
   const [endDate, setEndDate] = useState(CURRENT_MONTH.end);
   const [currentPage, setCurrentPage] = useState(1);
-  const [openStatusId, setOpenStatusId] = useState(null);
 
   const itemsPerPage = uiSettings.itemsPerPage;
 
@@ -253,15 +253,25 @@ export const Briefing = () => {
     return { total, overdue, unclaimed, byStatus, byPostStatus };
   }, [scopedBriefings, matchesStatusFilter, matchesPostFilter]);
 
-  // Always show the workflow's main stops, plus any other status that actually
-  // holds work right now, so a status can never be set from the card and then
-  // be missing from every counter.
-  const statusCards = useMemo(() => {
-    const shown = STATUS_CARD_ORDER.filter(status => CORE_STATUS_CARDS.includes(status)
-      || (stats.byStatus[status] || 0) > 0
-      || filterStatus === status);
-    return shown.map(status => ({ status, ...STATUS_CARD_STYLES[status] }));
-  }, [stats.byStatus, filterStatus]);
+  const shownStatuses = BRIEFING_STATUSES.filter(status => CORE_STATUS_CARDS.includes(status)
+    || (stats.byStatus[status] || 0) > 0
+    || filterStatus === status);
+
+  const activeFilterCount = [
+    filterStatus !== 'All', filterPostStatus !== 'All', filterDepartment !== 'All', filterUser !== 'All',
+    startDate !== CURRENT_MONTH.start, endDate !== CURRENT_MONTH.end,
+  ].filter(Boolean).length;
+
+  const userOptions = useMemo(() => {
+    const people = allUsers.filter(u => u.Role !== 'Admin' && (user?.Role !== 'Head' || u.Department === user.Department));
+    return [{ label: 'ทุกคน', value: 'All' }, ...people.map(u => ({ label: u.Name, value: u.ID }))];
+  }, [allUsers, user]);
+
+  const openBriefing = (briefing) => {
+    if (user?.ID) localStorage.setItem(`lastViewedBriefing_${user.ID}_${briefing.ID}`, new Date().toISOString());
+    setEditingBriefing(briefing);
+    setIsModalOpen(true);
+  };
 
   const handleDelete = async () => {
     if (!deleteConfirmId) return;
@@ -329,185 +339,29 @@ export const Briefing = () => {
     }
   };
 
-  const StatusDropdown = ({ briefing, currentStatus, isOpen, onToggle }) => {
-    // A briefing written before the status merge still carries the retired
-    // 'ดำเนินการ' label; show and compare the canonical one.
-    const status = normalizeBriefingStatus(currentStatus);
-    const dropdownRef = React.useRef(null);
-    const buttonRef = React.useRef(null);
-    const [dropdownStyles, setDropdownStyles] = useState({});
-
-    useEffect(() => {
-      const handleClickOutside = (event) => {
-        if (
-          dropdownRef.current && !dropdownRef.current.contains(event.target) &&
-          buttonRef.current && !buttonRef.current.contains(event.target)
-        ) {
-          if (isOpen) onToggle(null);
-        }
-      };
-      document.addEventListener('mousedown', handleClickOutside);
-      return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isOpen, onToggle]);
-
-    useEffect(() => {
-      const handleScrollOrResize = (e) => {
-        if (!isOpen) return;
-        if (dropdownRef.current && dropdownRef.current.contains(e.target)) return;
-        onToggle(null);
-      };
-
-      if (isOpen) {
-        window.addEventListener('scroll', handleScrollOrResize, true);
-        window.addEventListener('resize', handleScrollOrResize);
-        
-        if (buttonRef.current) {
-          const rect = buttonRef.current.getBoundingClientRect();
-          const spaceBelow = window.innerHeight - rect.bottom;
-          const spaceAbove = rect.top;
-          const isDropUp = spaceBelow < 200 && spaceAbove > spaceBelow;
-          
-          setDropdownStyles({
-            position: 'fixed',
-            left: rect.left,
-            top: isDropUp ? 'auto' : rect.bottom + 4,
-            bottom: isDropUp ? window.innerHeight - rect.top + 4 : 'auto',
-            width: 128,
-            zIndex: 999999,
-          });
-        }
-      }
-
-      return () => {
-        window.removeEventListener('scroll', handleScrollOrResize, true);
-        window.removeEventListener('resize', handleScrollOrResize);
-      };
-    }, [isOpen, onToggle]);
-
-    const canChangeStatus = canEditBriefingStatus({ briefing, userId: user?.ID, isAdmin });
-    if (!canChangeStatus) {
-      return <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wider flex items-center gap-1 border-2 shadow-sm ${statusColors[status] || statusColors[BRIEFING_STATUS_PENDING]}`}>{apiService.isBriefingOverdue(briefing) ? 'เกินกำหนด' : status}</span>;
-    }
-
-    return (
-      <div className="relative">
-        <button
-          ref={buttonRef}
-          onClick={(e) => { e.stopPropagation(); onToggle(isOpen ? null : briefing.ID); }}
-          className={`px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wider flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity border-2 shadow-sm ${statusColors[status] || statusColors[BRIEFING_STATUS_PENDING]}`}
-        >
-          <span>{apiService.isBriefingOverdue(briefing) ? 'เกินกำหนด' : status}</span>
-          <RefreshCw size={10} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-        </button>
-        
-        {isOpen && createPortal(
-          <div ref={dropdownRef} style={dropdownStyles} className="bg-white/90 backdrop-blur-xl rounded-xl shadow-2xl border border-slate-200/60 p-1 py-1.5 z-[999999] animate-in fade-in zoom-in-95 duration-150">
-            {Object.entries(statusColors).filter(([s]) => s !== 'Overdue' && s !== 'เสร็จสิ้น').map(([option, color]) => (
-              <button
-                key={option}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggle(null);
-                  if (option !== status) handleStatusChange(briefing, option);
-                }}
-                className="w-full text-left px-2 py-1.5 text-[11px] font-medium rounded-lg hover:bg-slate-100 transition-colors mb-0.5 last:mb-0 flex items-center gap-1.5"
-              >
-                <div className={`w-2 h-2 rounded-full ${color.split(' ')[0]}`}></div>
-                {option}
-              </button>
-            ))}
-          </div>,
-          document.body
-        )}
-      </div>
-    );
-  };
-
-  const statusColors = {
-    'รอดำเนินการ': 'bg-slate-100 text-slate-700 border border-slate-200 font-bold',
-    'แก้ไข': 'bg-violet-100 text-violet-700 border border-violet-200 font-bold',
-    'กำลังทำ': 'bg-blue-100 text-blue-700 border border-blue-200 font-bold',
-    'ส่งตรวจ': 'bg-fuchsia-100 text-fuchsia-700 border border-fuchsia-200 font-bold',
-    'รอตรวจ': 'bg-pink-100 text-pink-700 border border-pink-200 font-bold',
-    'สั่งแก้ไข': 'bg-orange-100 text-orange-700 border border-orange-200 font-bold',
-    'สั่งเพิ่มงาน': 'bg-sky-100 text-sky-700 border border-sky-200 font-bold',
-    'รอแก้ไข': 'bg-yellow-100 text-yellow-800 border border-yellow-200 font-bold',
-    'เสร็จสิ้น': 'bg-green-100 text-green-800 border border-green-200 font-bold',
-    'ยกเลิกงาน': 'bg-zinc-100 text-zinc-600 border border-zinc-200 font-bold',
-    'Overdue': 'bg-rose-100 text-rose-700 border border-rose-200 font-bold',
-  };
-
-  const priorityColors = {
-    'สูง': 'text-red-500 bg-red-50',
-    'กลาง': 'text-amber-500 bg-amber-50',
-    'ต่ำ': 'text-blue-500 bg-blue-50',
-    'High': 'text-red-500 bg-red-50', // Compatibility
-    'Medium': 'text-amber-500 bg-amber-50',
-    'Low': 'text-blue-500 bg-blue-50',
-  };
-
-  const PaginationSection = () => {
-    if (totalPages <= 1 && filteredBriefings.length <= 10) return null;
-    
-    return (
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">แสดงหน้าละ:</span>
-          <select 
-            value={uiSettings.itemsPerPage}
-            onChange={(e) => setUiSettings(prev => ({ ...prev, itemsPerPage: Number(e.target.value) }))}
-            className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            {[10, 20, 30, 40, 50, 100].map(num => (
-              <option key={num} value={num}>{num} รายการ</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-            disabled={currentPage === 1}
-            className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all bg-white shadow-sm"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          
-          <div className="flex items-center gap-1.5">
-            <span className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-lg shadow-blue-200">{currentPage}</span>
-            <span className="text-xs font-bold text-slate-400">/</span>
-            <span className="text-xs font-bold text-slate-500">{totalPages || 1}</span>
-          </div>
-
-          <button 
-            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-            disabled={currentPage === totalPages}
-            className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-all bg-white shadow-sm"
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-
-        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden lg:block">
-          ทั้งหมด {filteredBriefings.length} รายการ
-        </div>
-      </div>
-    );
-  };
+  const pagination = (
+    <Pagination
+      currentPage={currentPage}
+      totalPages={totalPages}
+      totalCount={filteredBriefings.length}
+      pageSize={itemsPerPage}
+      onPageChange={setCurrentPage}
+      pageSizeOptions={PAGE_SIZES}
+      onPageSizeChange={(size) => { setUiSettings(prev => ({ ...prev, itemsPerPage: size })); setCurrentPage(1); }}
+    />
+  );
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
+    <div className="max-w-7xl mx-auto space-y-5">
       <LoadingModal isOpen={loading} operation="loading" message="ข้อมูลบรีฟงาน" />
       
-      {/* Header & Stats */}
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
               <NotebookTabs className="text-blue-600" size={26} />
-              ระบบบรีฟงาน (Briefing Work)
+              บรีฟงาน
             </h2>
-            <p className="text-slate-500">จัดการ แลกเปลี่ยน และติดตามงานบรีฟอย่างเป็นระบบ</p>
+            <p className="text-slate-500">มอบหมายงานและติดตามสถานะ เปิดมาจะเห็นงานของเดือนนี้</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="bg-white p-1 rounded-xl shadow-sm border border-slate-200 flex">
@@ -517,7 +371,7 @@ export const Briefing = () => {
                   toast.success('อัปเดตข้อมูลล่าสุดแล้ว', { position: 'bottom-right' });
                 }}
                 title="ดึงข้อมูลล่าสุด"
-                className="p-2 rounded-lg transition-all text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+                className="p-2 rounded-lg transition-all text-slate-500 hover:text-blue-600 hover:bg-blue-50"
                >
                  <RefreshCw size={20} />
                </button>
@@ -525,21 +379,21 @@ export const Briefing = () => {
                <button 
                 onClick={() => setViewMode('list')}
                 title="มุมมองการ์ด"
-                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:text-slate-800'}`}
                >
                  <LayoutGrid size={20} />
                </button>
                <button 
                 onClick={() => setViewMode('table')}
                 title="มุมมองตาราง"
-                className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:text-slate-800'}`}
                >
                  <List size={20} />
                </button>
                <button 
                 onClick={() => setViewMode('timeline')}
                 title="มุมมองไทม์ไลน์"
-                className={`p-2 rounded-lg transition-all ${viewMode === 'timeline' ? 'bg-blue-50 text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'timeline' ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:text-slate-800'}`}
                >
                  <Calendar size={20} />
                </button>
@@ -547,19 +401,11 @@ export const Briefing = () => {
                <button 
                 onClick={() => setIsSettingsOpen(true)}
                 title="ตั้งค่าแสดงผล"
-                className="p-2 rounded-lg transition-all text-slate-400 hover:text-blue-600 hover:bg-blue-50"
+                className="p-2 rounded-lg transition-all text-slate-500 hover:text-blue-600 hover:bg-blue-50"
                >
                  <Settings size={20} />
                </button>
             </div>
-            <button 
-              onClick={handleClearFilters}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-red-50 text-red-600 border border-red-100 rounded-xl font-medium transition-all active:scale-95"
-              title="ล้างตัวกรองทั้งหมด"
-            >
-              <FilterX size={20} />
-              ล้างการค้นหา
-            </button>
             {canCreate && (
               <button 
                 onClick={() => { setEditingBriefing(null); setIsModalOpen(true); }}
@@ -572,273 +418,148 @@ export const Briefing = () => {
           </div>
         </div>
 
-        {/* Stats Grid */}
-        <div className="flex flex-col gap-4">
-          <div>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-3">
-              <StatCard label="ทั้งหมด" value={stats.total} color="bg-slate-800" icon={<NotebookTabs size={16}/>} onClick={() => { setFilterStatus('All'); setFilterPostStatus('All'); }} active={filterStatus === 'All' && filterPostStatus === 'All'} />
-              <StatCard label="ไม่มีผู้รับผิดชอบ" value={stats.unclaimed} color="bg-amber-500" icon={<UserPlus size={16}/>} onClick={() => setFilterStatus('Unclaimed')} active={filterStatus === 'Unclaimed'} />
-              {statusCards.map(({ status, color, icon }) => (
-                <StatCard key={status} label={status} value={stats.byStatus[status] || 0} color={color} icon={icon} onClick={() => setFilterStatus(status)} active={filterStatus === status} />
-              ))}
-              <StatCard label="เกินกำหนด" value={stats.overdue} color="bg-rose-600" icon={<AlertCircle size={16}/>} onClick={() => setFilterStatus('Overdue')} active={filterStatus === 'Overdue'} />
-            </div>
-          </div>
-          
-          <hr className="border-t border-slate-200 border-dashed" />
-          
-          <div>
-            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">สถานะการโพสต์</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-              <StatCard label="ทั้งหมด" value={stats.total} color="bg-slate-800" icon={<NotebookTabs size={16}/>} onClick={() => { setFilterPostStatus('All'); setFilterStatus('All'); }} active={filterPostStatus === 'All' && filterStatus === 'All'} />
-              <StatCard label="ยังไม่โพส" value={stats.byPostStatus['ยังไม่โพส'] || 0} color="bg-slate-600" icon={<Clock size={16}/>} onClick={() => setFilterPostStatus('ยังไม่โพส')} active={filterPostStatus === 'ยังไม่โพส'} />
-              <StatCard label="โพสแล้ว" value={stats.byPostStatus['โพสแล้ว'] || 0} color="bg-green-600" icon={<CheckCircle2 size={16}/>} onClick={() => setFilterPostStatus('โพสแล้ว')} active={filterPostStatus === 'โพสแล้ว'} />
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Filters Area */}
-      <div className="relative z-40 ios-filter-glass px-6 py-3.5 rounded-2xl space-y-4 shadow-md">
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex-1 relative group w-full">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" size={18} />
-            <input 
-              type="text"
-              placeholder="ค้นหาเลขบรีฟ หรือรายละเอียด..."
-              className="w-full pl-11 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 transition-all font-semibold text-sm text-slate-900"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div className="w-full lg:w-36">
-            <CustomSelect 
-              value={filterDepartment} 
-              borderDashed
-              onChange={setFilterDepartment}
-              options={['All', ...new Set(allUsers.map(u => u.Department).filter(Boolean))].map(d => ({ label: d === 'All' ? 'ทุกแผนก' : d, value: d }))}
-            />
-          </div>
-          <div className="w-full lg:w-44">
-            <CustomSelect 
-              className="w-full"
-              value={filterUser} 
-              borderDashed
-              onChange={setFilterUser}
-              options={(() => {
-                let availableUsers = allUsers.filter(u => u.Role !== 'Admin');
-                if (user?.Role === 'Head') {
-                  availableUsers = availableUsers.filter(u => u.Department === user.Department);
-                }
-                return ['All', ...availableUsers].map(u => ({ label: u === 'All' ? 'ทุกคน' : u.Name, value: u === 'All' ? 'All' : u.ID }));
-              })()}
-              searchable={true}
-            />
-          </div>
-          <div className="w-full lg:w-[370px] flex gap-2 text-black">
-            <CustomDatePicker value={startDate} onChange={setStartDate} placeholder="ตั้งแต่" borderDashed />
-            <CustomDatePicker value={endDate} onChange={setEndDate} placeholder="ถึง" borderDashed />
-          </div>
-        </div>
-      </div>
+      <FilterTileGrid>
+        <FilterTile label="ทั้งหมด" value={stats.total} color="#0f172a" onClick={() => { setFilterStatus('All'); setFilterPostStatus('All'); }} active={filterStatus === 'All' && filterPostStatus === 'All'} />
+        <FilterTile label="เกินกำหนด" value={stats.overdue} color={getStatusStyle('เกินกำหนด').color} onClick={() => setFilterStatus('Overdue')} active={filterStatus === 'Overdue'} />
+        <FilterTile label="ยังไม่มีคนรับ" value={stats.unclaimed} color="#0d9488" onClick={() => setFilterStatus('Unclaimed')} active={filterStatus === 'Unclaimed'} />
+        {shownStatuses.map((status) => (
+          <FilterTile key={status} label={status} value={stats.byStatus[status] || 0} color={getStatusStyle(status).color} onClick={() => setFilterStatus(status)} active={filterStatus === status} />
+        ))}
+      </FilterTileGrid>
+
+      <FilterBar
+        search={searchTerm}
+        onSearch={setSearchTerm}
+        searchPlaceholder="ค้นหาเลขบรีฟ หรือรายละเอียด..."
+        activeCount={activeFilterCount}
+        onClear={handleClearFilters}
+      >
+        <FilterField label="กำหนดส่งตั้งแต่">
+          <CustomDatePicker filter ariaLabel="กำหนดส่งตั้งแต่" value={startDate} onChange={setStartDate} />
+        </FilterField>
+        <FilterField label="ถึงวันที่">
+          <CustomDatePicker filter ariaLabel="กำหนดส่งถึงวันที่" value={endDate} onChange={setEndDate} popperPlacement="bottom-end" />
+        </FilterField>
+        <FilterField label="แผนก">
+          <CustomSelect
+            ariaLabel="แผนก"
+            value={filterDepartment}
+            neutralValue="All"
+            onChange={setFilterDepartment}
+            options={[{ label: 'ทุกแผนก', value: 'All' }, ...new Set(allUsers.map(u => u.Department).filter(Boolean))]}
+          />
+        </FilterField>
+        <FilterField label="พนักงาน">
+          <CustomSelect ariaLabel="พนักงาน" value={filterUser} neutralValue="All" onChange={setFilterUser} options={userOptions} searchable menuMinWidth={240} />
+        </FilterField>
+        <FilterField label="การโพสต์">
+          <CustomSelect
+            ariaLabel="การโพสต์"
+            value={filterPostStatus}
+            neutralValue="All"
+            onChange={setFilterPostStatus}
+            options={POST_FILTERS.map((option) => (option.value === 'All' ? option : { ...option, hint: stats.byPostStatus[option.value] || 0 }))}
+          />
+        </FilterField>
+      </FilterBar>
 
       {/* Content Area */}
-      {viewMode === 'list' ? (
-        <div className="relative z-10 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {viewMode === 'timeline' ? (
+        <div className="panel min-h-[500px] p-3 sm:p-5">
+          <BriefingTimeline briefings={filteredBriefings} onBriefingClick={openBriefing} />
+        </div>
+      ) : filteredBriefings.length === 0 ? (
+        <div className="panel flex flex-col items-center justify-center py-16 text-center text-slate-500">
+          <NotebookTabs size={40} className="mb-3 text-slate-300" />
+          <p className="font-semibold text-slate-700">ไม่พบข้อมูลบรีฟงาน</p>
+          <p className="text-sm">ลองปรับเปลี่ยนตัวกรองหรือสร้างบรีฟใหม่</p>
+        </div>
+      ) : viewMode === 'list' ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
             {currentBriefings.map(b => (
-              <BriefingCard 
-                key={b.ID} 
-                briefing={b} 
+              <BriefingCard
+                key={b.ID}
+                briefing={b}
                 allUsers={allUsers}
                 user={user}
-                onClick={() => { 
-                  if (user?.ID) localStorage.setItem(`lastViewedBriefing_${user.ID}_${b.ID}`, new Date().toISOString());
-                  setEditingBriefing(b); 
-                  setIsModalOpen(true); 
-                }}
-                onDelete={(e) => { e.stopPropagation(); setDeleteConfirmId(b.ID); }}
+                onClick={() => openBriefing(b)}
+                onDelete={() => setDeleteConfirmId(b.ID)}
                 onPostStatusToggle={() => handlePostStatusToggle(b)}
-                statusColor={statusColors[apiService.isBriefingOverdue(b) ? 'Overdue' : normalizeBriefingStatus(b.Status)]}
-                priorityColor={priorityColors[b.Priority]}
-                StatusMenu={StatusDropdown}
-                openStatusId={openStatusId}
-                setOpenStatusId={setOpenStatusId}
+                onStatusChange={(status) => handleStatusChange(b, status)}
               />
             ))}
-            {filteredBriefings.length === 0 && (
-              <div className="col-span-full py-20 bg-white/50 rounded-3xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-400">
-                <NotebookTabs size={48} className="mb-4 opacity-20" />
-                <p className="text-lg font-medium">ไม่พบข้อมูลบรีฟงาน</p>
-                <p className="text-sm">ลองปรับเปลี่ยนตัวกรองหรือสร้างบรีฟใหม่</p>
-              </div>
-            )}
           </div>
-          <PaginationSection />
-        </div>
-      ) : viewMode === 'table' ? (
-        <div className="relative z-10 space-y-6">
-           <div className="glass overflow-hidden rounded-2xl border border-slate-200 shadow-lg shadow-slate-200/30 transition-all animate-in fade-in duration-500">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50/80 backdrop-blur-sm border-b border-slate-200/60 sticky top-0 z-10">
-                    <tr>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider w-16 text-center">ลำดับ</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">เลขบรีฟ / หัวข้องาน</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-20">ผู้มอบหมาย</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-24">คนรับผิดชอบ</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-28">กำหนดส่ง</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-36">สถานะงาน</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-center w-24">โพสต์</th>
-                      <th className="px-4 py-3.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-right pr-6 w-24">จัดการ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white">
-                    {currentBriefings.map((b, index) => {
-                      // The list is ordered by deadline, so the number counts
-                      // down the queue instead of counting back from newest.
-                      const rowNumber = ((currentPage - 1) * itemsPerPage) + index + 1;
-                      const creator = allUsers.find(u => String(u.ID) === String(b.CreatorID));
-                      const isOverdue = apiService.isBriefingOverdue(b);
-                      const pStatus = b.PostStatus || 'ยังไม่โพส';
-                      const canManagePostStatus = (isAdmin || perms.canManagePostStatus)
-                        && canEditBriefingStatus({ briefing: b, userId: user?.ID, isAdmin });
-                      const canDeleteBriefing = canDeleteBriefingRecord({
-                        briefing: b, userId: user?.ID, isAdmin,
-                        isDepartmentHead: user?.Role === 'Head' && creator?.Department === user?.Department,
-                      });
-                      
-                      const rowStyle = b.CardColor ? { borderLeft: `4px solid ${b.CardColor}` } : {};
-
-                      return (
-                        <tr 
-                          key={b.ID} 
-                          style={rowStyle}
-                          onClick={() => { 
-                            if (user?.ID) localStorage.setItem(`lastViewedBriefing_${user.ID}_${b.ID}`, new Date().toISOString());
-                            setEditingBriefing(b); 
-                            setIsModalOpen(true); 
-                          }}
-                          className="hover:bg-blue-50/20 transition-colors group cursor-pointer border-b border-slate-100 last:border-0"
-                        >
-                          <td className="px-4 py-3 text-center">
-                            <span className="text-[11px] font-bold text-slate-400">{rowNumber}</span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-col gap-0.5">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-[9px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100 uppercase">
-                                    {b.RunningID}
-                                  </span>
-                                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${priorityColors[b.Priority]}`}>
-                                    {b.Priority === 'High' ? 'สูง' : b.Priority === 'Medium' ? 'กลาง' : b.Priority === 'Low' ? 'ต่ำ' : b.Priority}
-                                  </span>
-                                </div>
-                                <h4 className="text-xs font-bold text-slate-800 line-clamp-1">{b.Title || b.Detail}</h4>
-                                {b.Title && <p className="text-[10px] text-slate-400 line-clamp-1">{b.Detail}</p>}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                             <div className="flex justify-center">
-                               {creator?.ProfileImage ? (
-                                 <img src={creator.ProfileImage} alt="" className="w-7 h-7 rounded-full border border-slate-200" title={creator.Name} />
-                               ) : (
-                                 <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-500" title={creator?.Name}>
-                                   {(creator?.Name || 'U').charAt(0)}
-                                 </div>
-                               )}
-                             </div>
-                          </td>
-                          <td className="px-4 py-3">
-                              <div className="flex justify-center -space-x-2 overflow-hidden">
-                                 {isUnclaimedBriefing(b) && <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-black text-amber-700 whitespace-nowrap"><UserPlus size={11} />รอคนรับ</span>}
-                                 {b.Assignees?.slice(0, 3).map((assigneeId, i) => {
-                                   const assignee = allUsers.find(u => String(u.ID) === String(assigneeId));
-                                   if (!assignee) return null;
-                                   return assignee.ProfileImage ? (
-                                     <img key={i} src={assignee.ProfileImage} alt="" className="w-7 h-7 rounded-full border-2 border-white object-cover bg-white" title={assignee.Name} />
-                                   ) : (
-                                     <div key={i} className="w-7 h-7 rounded-full bg-blue-100 border-2 border-white flex items-center justify-center text-[10px] text-blue-600 font-bold" title={assignee.Name}>
-                                       {assignee.Name?.charAt(0) || 'U'}
-                                     </div>
-                                   );
-                                 })}
-                                 {b.Assignees?.length > 3 && (
-                                   <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[8px] text-slate-500 font-bold z-10">+{b.Assignees.length - 3}</div>
-                                 )}
-                              </div>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                             <div className="flex flex-col items-center">
-                                <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600">
-                                   <Calendar size={12} className={isOverdue ? 'text-red-500' : 'text-blue-500'} />
-                                   {b.DueDate ? format(new Date(b.DueDate), 'dd/MM/yyyy', { locale: th }) : 'ไม่มีกำหนดส่ง'}
-                                </div>
-                             </div>
-                          </td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                             <div className="flex justify-center scale-90 origin-center">
-                               <StatusDropdown 
-                                  briefing={b} 
-                                  currentStatus={b.Status} 
-                                  isOpen={openStatusId === b.ID}
-                                  onToggle={setOpenStatusId}
-                                />
-                             </div>
-                          </td>
-                          <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                             <div className="flex justify-center">
-                                {canManagePostStatus ? (
-                                   <button 
-                                     onClick={(e) => { e.stopPropagation(); handlePostStatusToggle(b); }}
-                                     className={`px-2 py-0.5 text-[9px] font-bold rounded-full border transition-all ${pStatus === 'โพสแล้ว' ? 'bg-green-600 border-green-600 text-white' : 'bg-slate-600 border-slate-600 text-white'}`}
-                                   >
-                                     {pStatus}
-                                   </button>
-                                ) : (
-                                  <span className={`px-2 py-0.5 text-[9px] font-bold rounded-full border ${pStatus === 'โพสแล้ว' ? 'bg-green-50 text-green-700 border-green-100' : 'bg-slate-50 text-slate-600 border-slate-100'}`}>
-                                    {pStatus}
-                                  </span>
-                                )}
-                             </div>
-                          </td>
-                          <td className="px-4 py-3 text-right pr-6" onClick={(e) => e.stopPropagation()}>
-                             <div className="flex justify-end gap-1.5">
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); setEditingBriefing(b); setIsModalOpen(true); }}
-                                  className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-100"
-                                  title="แก้ไข"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-                                {canDeleteBriefing && (
-                                  <button 
-                                    onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(b.ID); }}
-                                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-100"
-                                    title="ลบ"
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
-                                )}
-                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="bg-slate-50/30 p-4 border-t border-slate-100">
-                <PaginationSection />
-              </div>
-           </div>
-        </div>
+          <div className="panel px-4 py-3">{pagination}</div>
+        </>
       ) : (
-        <div className="glass p-6 rounded-3xl border border-slate-200/60 shadow-sm animate-in zoom-in-95 duration-300 min-h-[500px]">
-          <BriefingTimeline 
-            briefings={filteredBriefings} 
-            onBriefingClick={(b) => { setEditingBriefing(b); setIsModalOpen(true); }}
-          />
+        <div className="table-card @container">
+          <div className="custom-scrollbar overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="num hidden w-14 @3xl:table-cell">ลำดับ</th>
+                  <th className="w-full @3xl:min-w-64">งาน</th>
+                  <th className="hidden @3xl:table-cell">ผู้รับผิดชอบ</th>
+                  <th className="hidden @3xl:table-cell">กำหนดส่ง</th>
+                  <th>สถานะ</th>
+                  <th className="hidden @5xl:table-cell">โพสต์</th>
+                  <th className="hidden w-24 text-right @3xl:table-cell">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {currentBriefings.map((b, index) => {
+                  // The list is ordered by deadline, so the number counts
+                  // down the queue instead of counting back from newest.
+                  const rowNumber = ((currentPage - 1) * itemsPerPage) + index + 1;
+                  const creator = allUsers.find(u => String(u.ID) === String(b.CreatorID));
+                  const canChangeStatus = canEditBriefingStatus({ briefing: b, userId: user?.ID, isAdmin });
+                  const canDeleteBriefing = canDeleteBriefingRecord({
+                    briefing: b, userId: user?.ID, isAdmin,
+                    isDepartmentHead: user?.Role === 'Head' && creator?.Department === user?.Department,
+                  });
+                  const postStatus = <PostStatus briefing={b} canManage={canChangeStatus && (isAdmin || perms.canManagePostStatus)} onToggle={() => handlePostStatusToggle(b)} />;
+                  const deleteButton = canDeleteBriefing && (
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(b.ID); }} title="ลบ" aria-label="ลบบรีฟ" className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600">
+                      <Trash2 size={16} />
+                    </button>
+                  );
+                  return (
+                    <tr key={b.ID} onClick={() => openBriefing(b)} className="cursor-pointer">
+                      <td className="num hidden text-slate-500 @3xl:table-cell" style={b.CardColor ? { background: `linear-gradient(${b.CardColor}, ${b.CardColor}) left / 4px 100% no-repeat` } : undefined}>{rowNumber}</td>
+                      <td>
+                        <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">{b.RunningID}<PriorityTag priority={b.Priority} /><span>จาก {creator?.Name || '-'}</span></p>
+                        <p className="mt-0.5 line-clamp-2 font-semibold text-slate-900">{b.Title || b.Detail}</p>
+                        {b.Title && <p className="line-clamp-1 text-sm text-slate-500" title={b.Detail}>{b.Detail}</p>}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 @3xl:hidden">
+                          <DueDate briefing={b} stacked />
+                          <Assignees briefing={b} allUsers={allUsers} />
+                        </div>
+                        <div className="mt-1.5 @5xl:hidden">{postStatus}</div>
+                      </td>
+                      <td className="hidden @3xl:table-cell"><Assignees briefing={b} allUsers={allUsers} /></td>
+                      <td className="hidden @3xl:table-cell"><DueDate briefing={b} stacked /></td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <StatusSelect status={normalizeBriefingStatus(b.Status)} statuses={CHANGEABLE_STATUSES} readOnly={!canChangeStatus} onChange={(status) => handleStatusChange(b, status)} />
+                        <div className="mt-1 @3xl:hidden">{deleteButton}</div>
+                      </td>
+                      <td className="hidden @5xl:table-cell" onClick={(e) => e.stopPropagation()}>{postStatus}</td>
+                      <td className="hidden @3xl:table-cell" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex justify-end gap-0.5">
+                          <button type="button" onClick={() => openBriefing(b)} title="เปิดดู / แก้ไข" aria-label="เปิดดูหรือแก้ไขบรีฟ" className="rounded-lg p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700">
+                            <Edit2 size={16} />
+                          </button>
+                          {deleteButton}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="border-t border-slate-200 px-4 py-3">{pagination}</div>
         </div>
       )}
 
@@ -877,27 +598,60 @@ export const Briefing = () => {
   );
 };
 
-const StatCard = ({ label, value, color, icon, onClick, active }) => (
-  <button 
-    onClick={onClick}
-    className={`p-4 rounded-2xl flex flex-col gap-2 transition-all hover:scale-105 active:scale-95 text-left border ${active ? 'bg-white shadow-md border-slate-200 ring-2 ring-offset-2 ring-blue-500/20' : 'bg-white/40 border-transparent hover:bg-white hover:border-slate-200'}`}
-  >
-    <div className={`w-8 h-8 rounded-lg ${color} text-white flex items-center justify-center shadow-sm`}>
-      {icon}
-    </div>
-    <div>
-      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{label}</p>
-      <p className="text-xl font-bold text-slate-900">{value}</p>
-    </div>
-  </button>
-);
+const PriorityTag = ({ priority }) => {
+  const style = getPriorityStyle(priority);
+  return <span className={`whitespace-nowrap rounded-md border px-1.5 text-xs font-medium ${style.className}`}>สำคัญ{style.label}</span>;
+};
 
-const BriefingCard = React.memo(({ briefing, allUsers, onClick, onDelete, onPostStatusToggle, priorityColor, user, StatusMenu, openStatusId, setOpenStatusId }) => {
-  const creator = allUsers.find(u => String(u.ID) === String(briefing.CreatorID));
-  const assigneesCount = briefing.Assignees?.length || 0;
+const DueDate = ({ briefing, stacked = false }) => {
   const isOverdue = apiService.isBriefingOverdue(briefing);
+  return (
+    <span className={`inline-flex whitespace-nowrap text-sm ${stacked ? 'flex-col items-start gap-0.5' : 'items-center gap-1.5'} ${isOverdue ? 'font-semibold text-red-700' : 'text-slate-600'}`}>
+      <span className="inline-flex items-center gap-1.5"><Calendar size={14} className="shrink-0" />{formatDate(briefing.DueDate)}</span>
+      {isOverdue && <span className="rounded-md bg-red-100 px-1.5 text-xs">เกินกำหนด</span>}
+    </span>
+  );
+};
+
+const Avatar = ({ person }) => (person.ProfileImage && person.ProfileImage !== 'has_image' ? (
+  <img src={person.ProfileImage} alt="" className="h-7 w-7 shrink-0 rounded-full border-2 border-white bg-white object-cover" />
+) : (
+  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-white bg-blue-100 text-xs font-semibold text-blue-700">{person.Name?.charAt(0) || 'U'}</span>
+));
+
+// One person is shown by name; a group shows faces, the first name and how
+// many more, with everyone listed on hover.
+const Assignees = ({ briefing, allUsers }) => {
+  if (isUnclaimedBriefing(briefing)) {
+    return <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-teal-300 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800"><UserPlus size={13} />รอคนรับ</span>;
+  }
+  const people = (briefing.Assignees || []).map(id => allUsers.find(u => String(u.ID) === String(id))).filter(Boolean);
+  if (people.length === 0) return <span className="text-sm text-slate-400">-</span>;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2" title={people.map(person => person.Name).join(', ')}>
+      <span className="flex -space-x-2">{people.slice(0, 2).map(person => <Avatar key={person.ID} person={person} />)}</span>
+      <span className="min-w-0 truncate text-sm text-slate-700">{people[0].Name?.split(' ')[0]}{people.length > 1 && ` +${people.length - 1}`}</span>
+    </span>
+  );
+};
+
+const PostStatus = ({ briefing, canManage, onToggle }) => {
+  const posted = briefing.PostStatus === 'โพสแล้ว';
+  const className = `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${posted ? 'border-green-300 bg-green-50 text-green-800' : 'border-slate-300 bg-white text-slate-600'}`;
+  const content = <>{posted ? <CheckCircle2 size={13} /> : <Clock size={13} />}{posted ? 'โพสแล้ว' : 'ยังไม่โพส'}</>;
+  if (!canManage) return <span className={className}>{content}</span>;
+  return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} title={posted ? 'กดเพื่อเปลี่ยนเป็นยังไม่โพส' : 'กดเพื่อเปลี่ยนเป็นโพสแล้ว'} className={`${className} transition hover:brightness-95`}>
+      {content}
+    </button>
+  );
+};
+
+const BriefingCard = React.memo(({ briefing, allUsers, onClick, onDelete, onPostStatusToggle, onStatusChange, user }) => {
+  const creator = allUsers.find(u => String(u.ID) === String(briefing.CreatorID));
   const isAdmin = user?.Role === 'Admin';
   const canChangeBriefing = canEditBriefingStatus({ briefing, userId: user?.ID, isAdmin });
+  const canManagePostStatus = canChangeBriefing && (isAdmin || user?.Permissions?.canManagePostStatus);
   const canDeleteBriefing = canDeleteBriefingRecord({
     briefing, userId: user?.ID, isAdmin,
     isDepartmentHead: user?.Role === 'Head' && creator?.Department === user?.Department,
@@ -908,162 +662,40 @@ const BriefingCard = React.memo(({ briefing, allUsers, onClick, onDelete, onPost
   // It's unread if hasn't been viewed OR updated after last view AND the current user didn't make the last update.
   const isUnread = updatedAt && (!lastViewed || new Date(updatedAt) > new Date(lastViewed)) && String(briefing.LastUpdatedBy) !== String(user?.ID);
 
-  const cardStyle = briefing.CardColor ? {
-    backgroundColor: `${briefing.CardColor}1A`, // Subtle 10% opacity background (was 3%)
-    borderLeft: `8px solid ${briefing.CardColor}`,
-    borderColor: `${briefing.CardColor}4D` // 30% opacity border (was 25%)
-  } : {};
-
   return (
-    <div 
+    <article
       onClick={onClick}
-      style={cardStyle}
-      className={`group relative bg-white p-5 rounded-2xl border-2 border-dashed shadow-md transition-all cursor-pointer flex flex-col gap-4 mb-1 ${
-        openStatusId === briefing.ID ? 'z-50 shadow-2xl border-blue-400 overflow-visible' : 'z-0 border-slate-300 hover:border-blue-400 hover:shadow-xl hover:shadow-blue-500/10 overflow-hidden'
-      }`}
+      style={briefing.CardColor ? { boxShadow: `inset 5px 0 0 ${briefing.CardColor}` } : undefined}
+      className="panel group flex cursor-pointer flex-col p-4 transition-colors hover:border-blue-400"
     >
-      {isOverdue && (
-        <div className="absolute top-0 right-0 z-10">
-          <div className="bg-red-500 text-white text-[10px] font-bold px-3 py-1 rounded-bl-xl uppercase tracking-tighter">ล่าช้า (LATE)</div>
-        </div>
-      )}
-      
-      <div className="flex justify-between items-start">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100 uppercase tracking-wider">
-              {briefing.RunningID}
-            </span>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider ${priorityColor}`}>
-              {briefing.Priority === 'High' ? 'สูง' : briefing.Priority === 'Medium' ? 'กลาง' : briefing.Priority === 'Low' ? 'ต่ำ' : briefing.Priority}
-            </span>
-            {isUnread && (
-              <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md text-white bg-pink-500 uppercase tracking-widest animate-pulse shadow-sm shadow-pink-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                อัปเดต
-              </span>
-            )}
-          </div>
-          <h3 className="font-bold text-slate-900 line-clamp-2 leading-snug group-hover:text-blue-600 transition-colors mt-2" title={briefing.Title || briefing.Detail}>
-            {briefing.Title || briefing.Detail}
-          </h3>
-          {briefing.Title && (
-            <p className="text-xs text-slate-500 line-clamp-1 mt-1">{briefing.Detail}</p>
-          )}
-        </div>
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <span className="whitespace-nowrap">{briefing.RunningID}</span>
+        <PriorityTag priority={briefing.Priority} />
+        {isUnread && <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-pink-700"><span className="h-2 w-2 rounded-full bg-pink-600" />มีอัปเดต</span>}
+        {canDeleteBriefing && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onDelete(); }} title="ลบบรีฟงาน" aria-label="ลบบรีฟงาน" className="-my-2 -mr-2 ml-auto rounded-lg p-2.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600">
+            <Trash2 size={15} />
+          </button>
+        )}
       </div>
+      <h3 className="mt-1.5 line-clamp-2 font-semibold text-slate-900 group-hover:text-blue-700" title={briefing.Title || briefing.Detail}>{briefing.Title || briefing.Detail}</h3>
+      {briefing.Title && <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{briefing.Detail}</p>}
 
-      <div className="flex flex-col gap-3 mt-auto">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {React.createElement(StatusMenu, {
-              briefing,
-              currentStatus: briefing.Status,
-              isOpen: openStatusId === briefing.ID,
-              onToggle: setOpenStatusId
-            })}
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 bg-slate-50 px-2.5 py-1 rounded-lg">
-              <Calendar size={13} />
-              {briefing.DueDate ? format(new Date(briefing.DueDate), 'd MMM yy', { locale: th }) : 'ไม่มีกำหนดส่ง'}
-            </div>
-          </div>
-  
-          {/* Sync Indicators - Small & discrete for briefings */}
-          {briefing.syncState === 'syncing' && (
-            <div className="flex items-center gap-1 text-[9px] font-bold text-blue-600 animate-pulse">
-              <RefreshCw size={10} className="animate-spin" /> คลังข้อมูล...
-            </div>
-          )}
-          {briefing.syncState === 'success' && (
-            <div className="flex items-center gap-1 text-[9px] font-bold text-green-600">
-              <CheckCircle2 size={10} /> เรียบร้อย
-            </div>
-          )}
+      <div className="mt-auto space-y-3 pt-3">
+        <DueDate briefing={briefing} />
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusSelect status={normalizeBriefingStatus(briefing.Status)} statuses={CHANGEABLE_STATUSES} readOnly={!canChangeBriefing} onChange={onStatusChange} />
+          <PostStatus briefing={briefing} canManage={canManagePostStatus} onToggle={onPostStatusToggle} />
+          {briefing.PostDate && briefing.PostStatus === 'โพสแล้ว' && <span className="text-xs text-slate-500">{format(new Date(briefing.PostDate), 'd MMM', { locale: th })}</span>}
+          {briefing.syncState === 'syncing' && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><RefreshCw size={12} className="animate-spin" />กำลังบันทึก…</span>}
+          {briefing.syncState === 'success' && <span className="inline-flex items-center gap-1 text-xs text-green-700"><CheckCircle2 size={12} />บันทึกแล้ว</span>}
         </div>
-        
-        <hr className="border-t border-slate-100 border-dashed" />
-        
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-slate-400 uppercase">สถานะโพส:</span>
-            {(() => {
-              const perms = user?.Permissions || {};
-              const canManagePostStatus = canChangeBriefing && (isAdmin || perms.canManagePostStatus);
-              const pStatus = briefing.PostStatus || 'ยังไม่โพส';
-              
-              if (canManagePostStatus) {
-                return (
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onPostStatusToggle();
-                    }}
-                    className={`px-3 py-1 text-[10px] font-bold rounded-full border shadow-sm transition-all hover:scale-105 active:scale-95 ${pStatus === 'โพสแล้ว' ? 'bg-green-600 border-green-600 text-white' : 'bg-slate-600 border-slate-600 text-white'}`}
-                  >
-                    {pStatus}
-                  </button>
-                );
-              } else {
-                return (
-                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${pStatus === 'โพสแล้ว' ? 'bg-green-50 text-green-700 border-green-100' : 'bg-slate-50 text-slate-600 border-slate-100'}`}>
-                    {pStatus}
-                  </span>
-                );
-              }
-            })()}
-            {briefing.PostDate && briefing.PostStatus === 'โพสแล้ว' && (
-              <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                <Calendar size={10} />
-                {format(new Date(briefing.PostDate), 'd MMM', { locale: th })}
-              </span>
-            )}
-          </div>
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
+          <span className="min-w-0 truncate text-slate-500" title={creator?.Name}>จาก {creator?.Name?.split(' ')[0] || '-'}</span>
+          <Assignees briefing={briefing} allUsers={allUsers} />
         </div>
       </div>
-
-      <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-1">
-        <div className="flex items-center gap-2">
-          {creator?.ProfileImage ? (
-            <img src={creator.ProfileImage} alt="" className="w-6 h-6 rounded-full border border-slate-200" title={`สร้างโดย ${creator.Name}`} />
-          ) : (
-            <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-[10px] font-bold text-slate-500" title={`สร้างโดย ${creator?.Name || 'Unknown'}`}>
-              {(creator?.Name || 'U').charAt(0)}
-            </div>
-          )}
-          <span className="text-xs text-slate-500 font-medium truncate max-w-[80px]">
-            {creator?.Name?.split(' ')[0]}
-          </span>
-        </div>
-        
-        <div className="flex -space-x-2">
-           {isUnclaimedBriefing(briefing) && <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-black text-amber-700 whitespace-nowrap"><UserPlus size={11} />รอคนรับ</span>}
-           {assigneesCount > 0 && briefing.Assignees.slice(0, 3).map((assigneeId, i) => {
-             const assignee = allUsers.find(u => String(u.ID) === String(assigneeId));
-             if (!assignee) return null;
-             return assignee.ProfileImage ? (
-               <img key={i} src={assignee.ProfileImage} alt="" className="w-6 h-6 rounded-full border-2 border-white object-cover bg-white" title={assignee.Name} />
-             ) : (
-               <div key={i} className="w-6 h-6 rounded-full bg-blue-100 border-2 border-white flex items-center justify-center text-[10px] text-blue-600 font-bold" title={assignee.Name}>
-                 {assignee.Name?.charAt(0) || 'U'}
-               </div>
-             );
-           })}
-           {assigneesCount > 3 && (
-             <div className="w-6 h-6 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[8px] text-slate-500 font-bold z-10">+{assigneesCount - 3}</div>
-           )}
-        </div>
-      </div>
-      
-      {canDeleteBriefing && (
-        <button 
-          onClick={onDelete}
-          className="absolute top-3 right-3 p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all border border-slate-100 bg-white/80 backdrop-blur-sm shadow-sm z-20"
-          title="ลบบรีฟงาน"
-        >
-          <Trash2 size={14} />
-        </button>
-      )}
-    </div>
+    </article>
   );
 }, (prev, next) => {
   return (
@@ -1073,7 +705,6 @@ const BriefingCard = React.memo(({ briefing, allUsers, onClick, onDelete, onPost
     prev.briefing.PostDate === next.briefing.PostDate &&
     prev.briefing.syncState === next.briefing.syncState &&
     prev.briefing.UpdatedAt === next.briefing.UpdatedAt &&
-    prev.openStatusId === next.openStatusId &&
     prev.user?.ID === next.user?.ID &&
     prev.allUsers.length === next.allUsers.length
   );
@@ -1117,14 +748,14 @@ const BriefingSettingsModal = ({ isOpen, onClose, settings, onSave }) => {
                 className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${localSettings.defaultView === 'list' ? 'border-blue-600 bg-blue-50/50 ring-4 ring-blue-500/10' : 'border-slate-100 hover:border-slate-200 bg-slate-50/30'}`}
               >
                 <LayoutGrid size={24} className={localSettings.defaultView === 'list' ? 'text-blue-600' : 'text-slate-400'} />
-                <span className={`text-xs font-bold ${localSettings.defaultView === 'list' ? 'text-blue-700' : 'text-slate-500'}`}>Card (การ์ด)</span>
+                <span className={`text-xs font-bold ${localSettings.defaultView === 'list' ? 'text-blue-700' : 'text-slate-500'}`}>การ์ด</span>
               </button>
               <button 
                 onClick={() => setLocalSettings(prev => ({ ...prev, defaultView: 'table' }))}
                 className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${localSettings.defaultView === 'table' ? 'border-blue-600 bg-blue-50/50 ring-4 ring-blue-500/10' : 'border-slate-100 hover:border-slate-200 bg-slate-50/30'}`}
               >
                 <List size={24} className={localSettings.defaultView === 'table' ? 'text-blue-600' : 'text-slate-400'} />
-                <span className={`text-xs font-bold ${localSettings.defaultView === 'table' ? 'text-blue-700' : 'text-slate-500'}`}>Table (ตาราง)</span>
+                <span className={`text-xs font-bold ${localSettings.defaultView === 'table' ? 'text-blue-700' : 'text-slate-500'}`}>ตาราง</span>
               </button>
             </div>
           </div>
@@ -1138,7 +769,7 @@ const BriefingSettingsModal = ({ isOpen, onClose, settings, onSave }) => {
                 return <button key={option.value} type="button" onClick={() => setLocalSettings(prev => ({ ...prev, sortOrder: option.value }))} className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-1.5 text-center ${active ? 'border-blue-600 bg-blue-50/50 ring-4 ring-blue-500/10' : 'border-slate-100 hover:border-slate-200 bg-slate-50/30'}`}>
                   {option.value === 'dueSoonest' ? <Clock size={22} className={active ? 'text-blue-600' : 'text-slate-400'} /> : <Calendar size={22} className={active ? 'text-blue-600' : 'text-slate-400'} />}
                   <span className={`text-xs font-bold ${active ? 'text-blue-700' : 'text-slate-500'}`}>{option.label}</span>
-                  <span className="text-[10px] text-slate-400">{option.hint}</span>
+                  <span className="text-xs text-slate-500">{option.hint}</span>
                 </button>;
               })}
             </div>

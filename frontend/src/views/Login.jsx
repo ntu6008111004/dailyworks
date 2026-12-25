@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getSafeRedirectPath } from '../utils/loginRedirect';
 import { useAuth } from '../context/AuthContext';
-import { Download, LogIn } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { readEnvironment } from '../utils/pwaEnvironment';
 import toast from 'react-hot-toast';
 
@@ -30,9 +30,7 @@ export const Login = () => {
     <div className="min-h-screen flex items-center justify-center p-4">
       <div className="w-full max-w-md glass p-8 rounded-3xl shadow-xl border border-white/40">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <LogIn size={32} />
-          </div>
+          <img src="/brand/mark.svg" alt="" width="88" height="88" className="mx-auto mb-4 h-[88px] w-[88px]" />
           <h1 className="text-2xl font-bold text-slate-900">WorkLogs ระบบลงบันทึกงาน</h1>
           <p className="text-slate-500 mt-2">กรุณาเข้าสู่ระบบเพื่อดำเนินการต่อ</p>
         </div>

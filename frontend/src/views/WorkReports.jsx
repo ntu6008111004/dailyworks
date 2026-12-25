@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  CalendarDays, CalendarRange, Copy, FilterX, FolderOpen, Layers, Paperclip, Plus, RefreshCw, Search, User,
+  Copy, FolderOpen, Paperclip, Plus, RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,8 @@ import { LoadingModal } from '../components/LoadingModal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { CustomSelect } from '../components/CustomSelect';
 import { CustomDatePicker } from '../components/CustomDatePicker';
+import { FilterBar, FilterField } from '../components/FilterBar';
+import { FilterTile, FilterTileGrid } from '../components/FilterTile';
 import { FileTypeIcon, WorkReportDetailModal, WorkReportFormModal } from '../components/WorkReportModal';
 import { PERIOD_BADGE_STYLES, copyReportLink, formatReportDate, formatReportPeriod } from '../utils/workReportDisplay';
 import {
@@ -18,20 +20,6 @@ import {
 } from '../utils/workReports';
 
 const PAGE_SIZE = 12;
-
-const StatCard = ({ label, value, color, icon, onClick, active }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`p-4 rounded-2xl flex flex-col gap-2 transition-all hover:scale-105 active:scale-95 text-left border ${active ? 'bg-white shadow-md border-slate-200 ring-2 ring-offset-2 ring-blue-500/20' : 'bg-white/40 border-transparent hover:bg-white hover:border-slate-200'}`}
-  >
-    <div className={`w-8 h-8 rounded-lg ${color} text-white flex items-center justify-center shadow-sm`}>{icon}</div>
-    <div>
-      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{label}</p>
-      <p className="text-xl font-bold text-slate-900">{value}</p>
-    </div>
-  </button>
-);
 
 const ReportCard = ({ report, creator, onOpen, onCopy }) => {
   const attachments = parseReportAttachments(report.Attachments);
@@ -48,8 +36,8 @@ const ReportCard = ({ report, creator, onOpen, onCopy }) => {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${PERIOD_BADGE_STYLES[report.PeriodType] || PERIOD_BADGE_STYLES.other}`}>{getReportPeriodLabel(report.PeriodType)}</span>
-          {period && <span className="text-[11px] font-semibold text-slate-500">{period}</span>}
+          <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${PERIOD_BADGE_STYLES[report.PeriodType] || PERIOD_BADGE_STYLES.other}`}>{getReportPeriodLabel(report.PeriodType)}</span>
+          {period && <span className="text-xs font-semibold text-slate-500">{period}</span>}
         </div>
         <button
           type="button"
@@ -82,12 +70,12 @@ const ReportCard = ({ report, creator, onOpen, onCopy }) => {
       {files.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {files.slice(0, 3).map((file) => (
-            <span key={file.url} className="inline-flex max-w-[48%] items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600">
+            <span key={file.url} className="inline-flex max-w-[48%] items-center gap-1 rounded-lg bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">
               <FileTypeIcon category={classifyReportFile({ name: file.name, type: file.mimeType })?.category} size={13} />
               <span className="truncate">{file.name}</span>
             </span>
           ))}
-          {files.length > 3 && <span className="rounded-lg bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-500">+{files.length - 3} ไฟล์</span>}
+          {files.length > 3 && <span className="rounded-lg bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-500">+{files.length - 3} ไฟล์</span>}
         </div>
       )}
 
@@ -95,11 +83,11 @@ const ReportCard = ({ report, creator, onOpen, onCopy }) => {
         {creator?.ProfileImage && creator.ProfileImage !== 'has_image' ? (
           <img src={creator.ProfileImage} alt="" className="h-6 w-6 rounded-full object-cover" />
         ) : (
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700">{(creator?.Name || '?').charAt(0).toUpperCase()}</span>
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">{(creator?.Name || '?').charAt(0).toUpperCase()}</span>
         )}
         <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{creator?.Name || 'ไม่ทราบผู้ส่ง'}</span>
         {attachments.length > 0 && <span className="inline-flex items-center gap-0.5 text-slate-400"><Paperclip size={12} />{attachments.length}</span>}
-        <span className="text-slate-400">{formatReportDate(report.CreatedAt, 'd MMM HH:mm')}</span>
+        <span className="text-slate-500">{formatReportDate(report.CreatedAt, 'd MMM HH:mm')}</span>
       </div>
     </div>
   );
@@ -300,7 +288,7 @@ export const WorkReports = () => {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <div className="mx-auto max-w-7xl space-y-5">
       <LoadingModal isOpen={loading} operation="loading" message="สรุปงาน" />
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -315,10 +303,6 @@ export const WorkReports = () => {
           <button type="button" onClick={() => { load(true); toast.success('อัปเดตข้อมูลล่าสุดแล้ว', { position: 'bottom-right' }); }} title="ดึงข้อมูลล่าสุด" className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-400 shadow-sm transition hover:bg-blue-50 hover:text-blue-600">
             <RefreshCw size={20} />
           </button>
-          <button type="button" onClick={clearFilters} className="flex items-center gap-2 rounded-xl border border-red-100 bg-white px-4 py-2.5 font-medium text-red-600 transition-all hover:bg-red-50 active:scale-95">
-            <FilterX size={20} />
-            ล้างการค้นหา
-          </button>
           {canCreate && (
             <button type="button" onClick={() => setFormReport(null)} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 font-bold text-white shadow-lg shadow-blue-200 transition-all hover:bg-blue-700 active:scale-95">
               <Plus size={20} />
@@ -328,46 +312,42 @@ export const WorkReports = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="ทั้งหมด" value={stats.total} color="bg-slate-800" icon={<Layers size={16} />} onClick={() => { setPeriodType('All'); setMineOnly(false); }} active={periodType === 'All' && !mineOnly} />
-        <StatCard label="ประจำสัปดาห์" value={stats.weekly} color="bg-sky-600" icon={<CalendarDays size={16} />} onClick={() => { setPeriodType('weekly'); setMineOnly(false); }} active={periodType === 'weekly' && !mineOnly} />
-        <StatCard label="ประจำเดือน" value={stats.monthly} color="bg-violet-600" icon={<CalendarRange size={16} />} onClick={() => { setPeriodType('monthly'); setMineOnly(false); }} active={periodType === 'monthly' && !mineOnly} />
-        <StatCard label="อื่นๆ" value={stats.other} color="bg-slate-500" icon={<Paperclip size={16} />} onClick={() => { setPeriodType('other'); setMineOnly(false); }} active={periodType === 'other' && !mineOnly} />
-        <StatCard label="ของฉัน" value={stats.mine} color="bg-emerald-600" icon={<User size={16} />} onClick={() => { setPeriodType('All'); setMineOnly(true); }} active={mineOnly} />
-      </div>
+      <FilterTileGrid>
+        <FilterTile label="ทั้งหมด" value={stats.total} color="#0f172a" onClick={() => { setPeriodType('All'); setMineOnly(false); }} active={periodType === 'All' && !mineOnly} />
+        <FilterTile label="ประจำสัปดาห์" value={stats.weekly} color="#0284c7" onClick={() => { setPeriodType('weekly'); setMineOnly(false); }} active={periodType === 'weekly' && !mineOnly} />
+        <FilterTile label="ประจำเดือน" value={stats.monthly} color="#7c3aed" onClick={() => { setPeriodType('monthly'); setMineOnly(false); }} active={periodType === 'monthly' && !mineOnly} />
+        <FilterTile label="อื่นๆ" value={stats.other} color="#94a3b8" onClick={() => { setPeriodType('other'); setMineOnly(false); }} active={periodType === 'other' && !mineOnly} />
+        <FilterTile label="ของฉัน" value={stats.mine} color="#15803d" onClick={() => { setPeriodType('All'); setMineOnly(true); }} active={mineOnly} />
+      </FilterTileGrid>
 
-      <div className="ios-filter-glass relative z-40 space-y-4 rounded-2xl px-6 py-3.5 shadow-md">
-        <div className="flex flex-col gap-4 lg:flex-row">
-          <div className="group relative w-full flex-1">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500" size={18} />
-            <input
-              type="text"
-              placeholder="ค้นหาหัวข้อ รายละเอียด ชื่อไฟล์ หรือผู้ส่ง..."
-              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-11 pr-4 text-sm font-semibold text-slate-900 transition-all focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-            />
-          </div>
-          <div className="w-full lg:w-40">
-            <CustomSelect value={periodType} borderDashed onChange={(value) => { setPeriodType(value); setMineOnly(false); }} options={[{ label: 'ทุกประเภท', value: 'All' }, ...REPORT_PERIOD_TYPES]} />
-          </div>
-          {(isAdmin || departmentOptions.length > 2) && (
-            <div className="w-full lg:w-36">
-              <CustomSelect value={department} borderDashed onChange={setDepartment} options={departmentOptions} />
-            </div>
-          )}
-          <div className="w-full lg:w-44">
-            <CustomSelect value={personId} borderDashed onChange={setPersonId} options={personOptions} searchable />
-          </div>
-          <div className="flex w-full gap-2 text-black lg:w-[370px]">
-            <CustomDatePicker value={startDate} onChange={setStartDate} placeholder="ตั้งแต่" borderDashed />
-            <CustomDatePicker value={endDate} onChange={setEndDate} placeholder="ถึง" borderDashed />
-          </div>
-        </div>
-      </div>
+      <FilterBar
+        search={searchTerm}
+        onSearch={setSearchTerm}
+        searchPlaceholder="ค้นหาหัวข้อ รายละเอียด ชื่อไฟล์ หรือผู้ส่ง..."
+        activeCount={[periodType !== 'All', department !== 'All', personId !== 'All', mineOnly, Boolean(startDate), Boolean(endDate)].filter(Boolean).length}
+        onClear={clearFilters}
+      >
+        <FilterField label="ประเภท">
+          <CustomSelect ariaLabel="ประเภท" value={periodType} neutralValue="All" onChange={(value) => { setPeriodType(value); setMineOnly(false); }} options={[{ label: 'ทุกประเภท', value: 'All' }, ...REPORT_PERIOD_TYPES]} />
+        </FilterField>
+        {(isAdmin || departmentOptions.length > 2) && (
+          <FilterField label="แผนก">
+            <CustomSelect ariaLabel="แผนก" value={department} neutralValue="All" onChange={setDepartment} options={departmentOptions} />
+          </FilterField>
+        )}
+        <FilterField label="ผู้ส่ง">
+          <CustomSelect ariaLabel="ผู้ส่ง" value={personId} neutralValue="All" onChange={setPersonId} options={personOptions} searchable menuMinWidth={240} />
+        </FilterField>
+        <FilterField label="ตั้งแต่วันที่">
+          <CustomDatePicker filter ariaLabel="ตั้งแต่วันที่" value={startDate} onChange={setStartDate} />
+        </FilterField>
+        <FilterField label="ถึงวันที่">
+          <CustomDatePicker filter ariaLabel="ถึงวันที่" value={endDate} onChange={setEndDate} popperPlacement="bottom-end" />
+        </FilterField>
+      </FilterBar>
 
       {filteredReports.length === 0 ? (
-        <div className="glass rounded-2xl p-12 text-center text-slate-400">
+        <div className="panel p-12 text-center text-slate-500">
           <FolderOpen size={36} className="mx-auto mb-2 text-slate-300" />
           {visibleReports.length === 0 ? 'ยังไม่มีสรุปงาน' : 'ไม่พบสรุปงานตามตัวกรอง'}
         </div>
@@ -385,7 +365,7 @@ export const WorkReports = () => {
             ))}
           </div>
           <div className="flex flex-col items-center gap-2 pb-4">
-            <p className="text-xs font-semibold text-slate-400">แสดง {Math.min(visibleCount, filteredReports.length)} จาก {filteredReports.length} รายการ</p>
+            <p className="text-sm text-slate-500">แสดง {Math.min(visibleCount, filteredReports.length)} จาก {filteredReports.length} รายการ</p>
             {visibleCount < filteredReports.length && (
               <button type="button" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)} className="rounded-xl border border-slate-200 bg-white px-5 py-2 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50">แสดงเพิ่ม</button>
             )}

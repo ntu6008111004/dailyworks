@@ -67,42 +67,41 @@ export const DailySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutside
         {/* Accent Line */}
         <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-500" />
 
-        <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-4 sm:px-8 border-b border-slate-100 flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">สรุปงานประจำวัน</h2>
-            <p className="text-[11px] font-bold text-emerald-600 uppercase tracking-widest mt-1">LINE Report Generator</p>
+            <h2 className="text-xl font-bold text-slate-900">สรุปงานประจำวัน</h2>
+            <p className="text-sm text-slate-500">คัดลอกข้อความไปส่งใน LINE ได้เลย</p>
           </div>
           <button onClick={onClose} className="p-2.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-2xl transition-all border border-slate-200">
             <X size={22} />
           </button>
         </div>
 
-        <div className="p-8 overflow-y-auto flex-1 space-y-8 custom-scrollbar">
-          <div className="ios-glass-pill p-2 pl-4 flex items-center bg-white/40">
-            <CustomDatePicker
-              label="เลือกวันที่"
-              selectedDate={date}
-              onChange={(newDate) => setDate(newDate)}
-            />
-          </div>
+        <div className="p-5 sm:p-8 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
+          <CustomDatePicker
+            label="เลือกวันที่"
+            clearable={false}
+            selectedDate={date}
+            onChange={(newDate) => setDate(newDate)}
+          />
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between mb-2 px-1">
-              <label className="block text-[13px] font-bold text-slate-500 uppercase tracking-wider ml-1">ตัวอย่างข้อความที่จะส่ง</label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-700">ตัวอย่างข้อความที่จะส่ง</h3>
               <button 
                 onClick={() => setShowFullDetail(!showFullDetail)}
-                className={`text-[11px] font-black px-4 py-1.5 rounded-full transition-all flex items-center gap-2 border ${
+                className={`text-xs font-medium px-3 py-1.5 rounded-full transition-all flex items-center gap-2 border ${
                   showFullDetail 
                     ? 'bg-blue-500/10 text-blue-600 border-blue-200' 
                     : 'bg-slate-100 text-slate-500 border-slate-200'
                 }`}
               >
-                <div className={`w-2 h-2 rounded-full ${showFullDetail ? 'bg-blue-500 animate-pulse' : 'bg-slate-300'}`} />
+                <div className={`w-2 h-2 rounded-full ${showFullDetail ? 'bg-blue-500' : 'bg-slate-300'}`} />
                 {showFullDetail ? 'ซ่อนรายละเอียด' : 'แสดงรายละเอียด'}
               </button>
             </div>
-            <div className="w-full px-6 py-5 bg-slate-50/50 border border-slate-200 rounded-3xl min-h-[180px] whitespace-pre-wrap text-[14px] text-slate-800 leading-loose shadow-inner">
-              <div className="font-bold mb-4">
+            <div className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl min-h-[180px] whitespace-pre-wrap text-sm text-slate-800">
+              <div className="font-medium mb-4">
                 ชื่อ: {user?.Name || '-'}<br />
                 ตำแหน่ง: {positionName || '-'}<br />
                 สรุปผลการปฏิบัติงาน<br />
@@ -123,7 +122,7 @@ export const DailySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutside
                           - {t.Detail}
                         </span>
                       )}
-                      <span className="font-bold text-slate-500 text-[12px] pl-4">
+                      <span className="font-bold text-slate-500 text-xs pl-4">
                         (สถานะ: {t.Status})
                       </span>
                     </div>
@@ -134,17 +133,17 @@ export const DailySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutside
           </div>
         </div>
 
-        <div className="px-8 py-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-4">
+        <div className="px-5 py-4 sm:px-8 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
           <button
             onClick={onClose}
-            className="px-6 py-3 text-sm font-black text-slate-500 hover:text-slate-800 hover:bg-white rounded-2xl border border-slate-200 transition-all"
+            className="px-5 py-2.5 text-sm font-semibold text-slate-600 hover:text-slate-800 hover:bg-white rounded-xl border border-slate-200 transition-all"
           >
             ปิดหน้าต่าง
           </button>
           <button
             onClick={handleCopy}
-            className={`flex items-center justify-center gap-3 px-8 py-3 text-sm font-black text-white rounded-2xl transition-all shadow-lg ${
-              copied ? 'bg-emerald-500 scale-95' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20'
+            className={`flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold text-white rounded-xl transition-all ${
+              copied ? 'bg-emerald-500 scale-95' : 'bg-emerald-600 hover:bg-emerald-700'
             }`}
           >
             {copied ? (

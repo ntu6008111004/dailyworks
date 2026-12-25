@@ -2,8 +2,22 @@ import React, { useState, useMemo } from 'react';
 import { X, Copy, CheckCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import th from 'date-fns/locale/th';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { useAuth } from '../context/AuthContext';
+import { CustomSelect } from './CustomSelect';
+import { StatusBreakdown } from './StatusCharts';
+import { summarizeStatuses } from '../utils/dashboardStats';
+import { getStatusStyle } from '../utils/statusStyles';
+
+const monthKeyOf = (value) => (typeof value === 'string' && /^\d{4}-\d{2}/.test(value) ? value.slice(0, 7) : '');
+
+// Every month from the oldest task to the newest, plus the last 12 so an
+// empty month can still be opened.
+function buildMonthOptions(tasks) {
+  const now = new Date();
+  const keys = new Set(Array.from({ length: 12 }, (_, back) => format(new Date(now.getFullYear(), now.getMonth() - back, 1), 'yyyy-MM')));
+  tasks.forEach((task) => [task.StartDate, task.DueDate].map(monthKeyOf).filter(Boolean).forEach((key) => keys.add(key)));
+  return [...keys].sort().reverse().map((key) => ({ value: key, label: format(new Date(`${key}-01T00:00:00`), 'MMMM yyyy', { locale: th }) }));
+}
 
 export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsideClick = true }) => {
   const { getPositionName } = useAuth();
@@ -61,23 +75,8 @@ export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsi
     });
   }, [tasks, user, monthStr, isOpen]);
 
-  const stats = useMemo(() => {
-    const s = {
-      'เสร็จสิ้น': 0,
-      'กำลังทำ': 0,
-      'รอตรวจ': 0,
-      'ยังไม่เริ่ม': 0
-    };
-    activeTasks.forEach(t => {
-      if (s[t.Status] !== undefined) s[t.Status]++;
-    });
-    return [
-       { name: 'เสร็จสิ้น', value: s['เสร็จสิ้น'], color: '#22c55e' },
-       { name: 'กำลังทำ', value: s['กำลังทำ'], color: '#3b82f6' },
-       { name: 'รอตรวจ', value: s['รอตรวจ'], color: '#a855f7' },
-       { name: 'ยังไม่เริ่ม', value: s['ยังไม่เริ่ม'], color: '#94a3b8' }
-    ].filter(i => i.value > 0);
-  }, [activeTasks]);
+  const summary = useMemo(() => summarizeStatuses(activeTasks), [activeTasks]);
+  const monthOptions = useMemo(() => (isOpen ? buildMonthOptions(tasks) : []), [tasks, isOpen]);
 
   const summaryText = useMemo(() => {
     if (!isOpen) return '';
@@ -145,87 +144,43 @@ export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsi
         {/* Accent Line */}
         <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-500" />
 
-        <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">สรุปผลงานรายเดือน</h2>
-            <p className="text-[11px] font-bold text-sky-600 uppercase tracking-widest mt-1">Monthly Productivity Insight</p>
-          </div>
-          <button onClick={onClose} className="p-2.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-2xl transition-all border border-slate-200">
+        <div className="px-5 py-4 sm:px-8 border-b border-slate-100 flex items-center justify-between">
+          <h2 className="text-xl font-bold text-slate-900">สรุปผลงานรายเดือน</h2>
+          <button type="button" onClick={onClose} aria-label="ปิด" className="p-2.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all">
             <X size={22} />
           </button>
         </div>
 
-        <div className="p-8 overflow-y-auto flex-1 flex flex-col lg:flex-row gap-10 custom-scrollbar">
-          {/* Left Column: Month Selector & Chart */}
-          <div className="w-full lg:w-5/12 space-y-8">
-            <div className="group">
-              <label className="block text-[14px] font-bold text-slate-900 mb-2 uppercase tracking-wider ml-1">เลือกเดือนที่ต้องการสรุป</label>
-              <input
-                type="month"
-                value={monthStr}
-                onChange={(e) => setMonthStr(e.target.value)}
-                className="w-full px-5 py-4 bg-white border-2 border-slate-200 rounded-2xl focus:ring-4 focus:ring-sky-500/10 focus:border-sky-500 outline-none transition-all font-semibold text-slate-900"
-              />
-            </div>
-
-            <div className="ios-glass-pill p-6 border-white/40 h-[320px] flex flex-col">
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 text-center">สถิติสถานะงาน</h3>
-              <div className="flex-1 min-w-0 min-h-0">
-                {stats.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                    <PieChart>
-                      <Pie data={stats} cx="50%" cy="50%" innerRadius={65} outerRadius={85} paddingAngle={8} dataKey="value" stroke="none">
-                        {stats.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip 
-                        contentStyle={{
-                          background: 'rgba(255,255,255,0.8)', 
-                          backdropFilter: 'blur(10px)', 
-                          borderRadius: '16px', 
-                          border: '1px solid rgba(255,255,255,0.5)',
-                          boxShadow: '0 10px 20px rgba(0,0,0,0.05)',
-                          padding: '10px 14px'
-                        }} 
-                        itemStyle={{fontWeight: 600, fontSize: '12px', color: '#1e293b'}} 
-                      />
-                      <Legend 
-                        verticalAlign="bottom" 
-                        height={40} 
-                        formatter={(val) => <span className="text-[11px] font-bold text-slate-500 uppercase tracking-tighter">{val}</span>}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center text-slate-400">
-                    <p className="text-sm font-bold uppercase tracking-widest opacity-50">No Data Available</p>
-                  </div>
-                )}
-              </div>
+        <div className="p-5 sm:p-8 overflow-y-auto flex-1 flex flex-col lg:flex-row gap-6 lg:gap-8 custom-scrollbar">
+          {/* Left Column: Month Selector & Status split */}
+          <div className="w-full lg:w-4/12 space-y-6">
+            <CustomSelect label="เดือนที่ต้องการสรุป" value={monthStr} onChange={setMonthStr} options={monthOptions} />
+            <div>
+              <p className="text-3xl font-bold text-slate-900">{summary.total.toLocaleString()} <span className="text-base font-normal text-slate-500">งาน{summary.total > 0 && ` · เสร็จแล้ว ${summary.donePercent}%`}</span></p>
+              <div className="mt-3"><StatusBreakdown summary={summary} columns="grid-cols-2" /></div>
             </div>
           </div>
 
           {/* Right Column: Text Preview */}
-          <div className="w-full lg:w-7/12 flex flex-col h-full min-h-[400px]">
-            <div className="flex justify-between items-center mb-3 px-1">
-              <div className="flex items-center gap-4">
-                <label className="block text-[13px] font-bold text-slate-500 uppercase tracking-wider">ตัวอย่างข้อความรายงาน</label>
+          <div className="w-full lg:w-8/12 flex flex-col min-h-[320px]">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-slate-700">ตัวอย่างข้อความรายงาน</h3>
                 <button 
                   onClick={() => setShowFullDetail(!showFullDetail)}
-                  className={`text-[10px] font-black px-3 py-1 rounded-full transition-all flex items-center gap-2 border ${
+                  className={`text-xs font-medium px-3 py-1.5 rounded-full transition-all flex items-center gap-2 border ${
                     showFullDetail 
                       ? 'bg-sky-500/10 text-sky-600 border-sky-200' 
                       : 'bg-slate-100 text-slate-500 border-slate-200'
                   }`}
                 >
-                  <div className={`w-1.5 h-1.5 rounded-full ${showFullDetail ? 'bg-sky-500 animate-pulse' : 'bg-slate-300'}`} />
+                  <div className={`w-1.5 h-1.5 rounded-full ${showFullDetail ? 'bg-sky-500' : 'bg-slate-300'}`} />
                   {showFullDetail ? 'ซ่อนรายละเอียด' : 'แสดงรายละเอียด'}
                 </button>
               </div>
               <button 
                 onClick={handleCopy} 
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-bold text-white rounded-xl transition-all shadow-md ${
+                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl transition-all ${
                   copied ? 'bg-emerald-500 scale-95' : 'bg-sky-600 hover:bg-sky-700 active:scale-95'
                 }`}
               >
@@ -233,13 +188,13 @@ export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsi
                 {copied ? 'คัดลอกแล้ว' : 'คัดลอกข้อความ'}
               </button>
             </div>
-            <div className="w-full flex-1 px-6 py-5 bg-slate-50/50 border border-slate-200 rounded-3xl whitespace-pre-wrap text-[14px] text-slate-800 leading-loose shadow-inner overflow-y-auto custom-scrollbar">
-              <div className="font-bold mb-6">
+            <div className="w-full flex-1 px-5 py-4 bg-slate-50 border border-slate-200 rounded-xl whitespace-pre-wrap text-sm text-slate-800 overflow-y-auto custom-scrollbar">
+              <div className="font-medium mb-6">
                 ชื่อ: {user?.Name || '-'}<br />
                 ตำแหน่ง: {getPositionName(user?.Position || user?.CustomFields?.Position) || '-'}<br />
                 สรุปผลการปฏิบัติงาน<br />
                 ประจำเดือน {format(new Date(monthStr + '-01'), 'MMMM yyyy', { locale: th })}
-                <div className="mt-2 text-sky-600">📊 มีงานทั้งหมดจำนวน {activeTasks.length} งาน</div>
+                <div className="mt-2 font-semibold text-slate-900">📊 มีงานทั้งหมดจำนวน {activeTasks.length} งาน</div>
               </div>
 
               <div className="space-y-6">
@@ -256,7 +211,7 @@ export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsi
                     return (
                       <div key={status} className="space-y-2">
                         <div className="font-bold text-slate-900 flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-slate-400" />
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: getStatusStyle(status).color }} />
                           📌 {status} ({grouped[status].length} งาน):
                         </div>
                         <div className="space-y-3 pl-4">
@@ -282,11 +237,6 @@ export const MonthlySummaryModal = ({ isOpen, onClose, tasks, user, closeOnOutsi
           </div>
         </div>
 
-        <div className="px-8 py-6 border-t border-slate-100 bg-slate-50 flex justify-end">
-          <button onClick={onClose} className="px-8 py-3 text-sm font-black text-slate-500 hover:text-slate-800 hover:bg-white rounded-2xl border border-slate-200 transition-all">
-            ปิดหน้าต่างข้อมูล
-          </button>
-        </div>
       </div>
     </div>
   );
